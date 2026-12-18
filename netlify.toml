@@ -1,7 +1,9 @@
+# Netlify builds the app in the v2 folder.
 [build]
-  command = "npm install && npm run build"
-  publish = "dist"
+  command = "cd v2 && npm ci && npm run build"
+  publish = "v2/dist"
 
+# Send every page to the app, so pages like /settings/accounts open after a refresh.
 [[redirects]]
   from = "/*"
   to = "/index.html"

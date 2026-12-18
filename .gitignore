@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local database exports (never commit)
+supabase-export/
+
+# Local secrets (never commit)
+.env
+.env.*
