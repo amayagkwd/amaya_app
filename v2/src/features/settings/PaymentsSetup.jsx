@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
+import { LuPlus, LuPencil, LuTrash2, LuUndo2, LuTriangleAlert, LuChevronDown, LuTags } from 'react-icons/lu'
 import uuidv4 from '../../utils/uuid'
 import theme from '../../theme'
 import * as DataRepository from '../../repositories/dataRepository'
+import { Button, SaveButton, EmptyState } from '../common/ui'
+import { showToast } from '../common/Toast'
 
 export default function CategoriesPanel({ data, updateStore, autoOpenType }) {
   const [activeAddSection, setActiveAddSection] = useState(null)
@@ -120,6 +123,17 @@ export default function CategoriesPanel({ data, updateStore, autoOpenType }) {
     }))
   }
   
+  const confirmDeleteAndNotify = async () => {
+    const name = deleteWarning?.name
+    await handleConfirmDelete()
+    if (name) showToast(`${name} deleted`, 'success')
+  }
+
+  const closeDeleteWarning = () => {
+    setDeleteWarning(null)
+    setDeleteTransactions(null)
+  }
+
   return (
     <div>
       <CategorySection
@@ -135,7 +149,7 @@ export default function CategoriesPanel({ data, updateStore, autoOpenType }) {
         onStartAdding={() => setActiveAddSection('income')}
         onCancelAdding={() => setActiveAddSection(null)}
       />
-      
+
       <CategorySection
         title="Expense"
         categories={expenseCategories}
@@ -150,185 +164,83 @@ export default function CategoriesPanel({ data, updateStore, autoOpenType }) {
         onStartAdding={() => setActiveAddSection('expense')}
         onCancelAdding={() => setActiveAddSection(null)}
       />
-      
+
       {deleteWarning && (
-        <>
+        <div
+          role="presentation"
+          onClick={closeDeleteWarning}
+          onKeyDown={(e) => e.key === 'Escape' && closeDeleteWarning()}
+          style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', padding: theme.spacing.lg, zIndex: 20000 }}
+        >
           <div
-            onClick={() => {
-              setDeleteWarning(null)
-              setDeleteTransactions(null)
-            }}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.7)',
-              backdropFilter: 'blur(4px)',
-              WebkitBackdropFilter: 'blur(4px)',
-              zIndex: 100
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: theme.borderRadius.xxxl,
-            padding: theme.spacing.xxl,
-            width: '90%',
-            maxWidth: '400px',
-            zIndex: 101,
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            boxShadow: theme.shadows.strong
-          }}>
-            <h3 style={{ margin: `0 0 ${theme.spacing.md} 0`, fontSize: theme.typography.h4, fontWeight: theme.typography.semiBold, color: theme.colors.textPrimary }}>
-              Delete Category?
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-category-title"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: 380, background: 'var(--surface)', borderRadius: theme.borderRadius.xxxl, padding: theme.spacing.xxl, boxShadow: theme.shadows.strong }}
+          >
+            <h3 id="delete-category-title" style={{ margin: `0 0 ${theme.spacing.xs}`, fontSize: theme.typography.h4, color: 'var(--ink)' }}>
+              Delete this category?
             </h3>
-            <p style={{ margin: `0 0 ${theme.spacing.lg} 0`, fontSize: theme.typography.body, color: theme.colors.textSecondary, lineHeight: 1.5 }}>
+            <p style={{ margin: `0 0 ${theme.spacing.lg}`, fontSize: theme.typography.bodySmall, color: 'var(--muted)' }}>
               Would you like to delete all transactions related to this category too?
             </p>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
-              <label
-                onClick={() => setDeleteTransactions(true)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: theme.spacing.md,
-                  padding: theme.spacing.md,
-                  background: deleteTransactions === true ? theme.colors.bgCardDark : 'transparent',
-                  border: `1px solid ${deleteTransactions === true ? theme.colors.accentPurple : theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.lg,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}
-              >
-                <div style={{
-                  width: '20px',
-                  height: '20px',
-                  borderRadius: '50%',
-                  border: `2px solid ${deleteTransactions === true ? theme.colors.accentPurple : theme.colors.borderSubtle}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  {deleteTransactions === true && (
-                    <div style={{
-                      width: '10px',
-                      height: '10px',
-                      borderRadius: '50%',
-                      background: theme.colors.accentPurple
-                    }} />
-                  )}
-                </div>
-                <span style={{ fontSize: theme.typography.body, color: theme.colors.textPrimary }}>
-                  Yes, delete all transactions
-                </span>
-              </label>
-              
-              <label
-                onClick={() => setDeleteTransactions(false)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: theme.spacing.md,
-                  padding: theme.spacing.md,
-                  background: deleteTransactions === false ? theme.colors.bgCardDark : 'transparent',
-                  border: `1px solid ${deleteTransactions === false ? theme.colors.accentPurple : theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.lg,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}>
-                <div style={{
-                  width: '20px',
-                  height: '20px',
-                  borderRadius: '50%',
-                  border: `2px solid ${deleteTransactions === false ? theme.colors.accentPurple : theme.colors.borderSubtle}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  {deleteTransactions === false && (
-                    <div style={{
-                      width: '10px',
-                      height: '10px',
-                      borderRadius: '50%',
-                      background: theme.colors.accentPurple
-                    }} />
-                  )}
-                </div>
-                <span style={{ fontSize: theme.typography.body, color: theme.colors.textPrimary }}>
-                  No, keep transactions
-                </span>
-              </label>
+
+            <div role="radiogroup" aria-label="Related transactions" style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
+              {[
+                { value: true, label: 'Yes, delete all transactions' },
+                { value: false, label: 'No, keep transactions' }
+              ].map(option => {
+                const selected = deleteTransactions === option.value
+                return (
+                  <button
+                    key={String(option.value)}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setDeleteTransactions(option.value)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: theme.spacing.md,
+                      minHeight: 48,
+                      padding: `0 ${theme.spacing.md}`,
+                      textAlign: 'left',
+                      background: selected ? 'var(--accent-soft)' : 'var(--surface)',
+                      border: `1.5px solid ${selected ? 'var(--accent)' : 'var(--rule)'}`,
+                      borderRadius: theme.borderRadius.md,
+                      color: 'var(--ink)',
+                      fontSize: theme.typography.body
+                    }}
+                  >
+                    <span style={{ display: 'grid', placeItems: 'center', width: 20, height: 20, borderRadius: '50%', border: `2px solid ${selected ? 'var(--accent)' : 'var(--rule-strong)'}`, flexShrink: 0 }}>
+                      {selected && <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent)' }} />}
+                    </span>
+                    {option.label}
+                  </button>
+                )
+              })}
             </div>
-            
+
             {deleteTransactions === true && (
-              <div style={{
-                padding: theme.spacing.md,
-                background: 'rgba(255, 77, 109, 0.1)',
-                border: '1px solid rgba(255, 77, 109, 0.3)',
-                borderRadius: theme.borderRadius.lg,
-                marginBottom: theme.spacing.lg
-              }}>
-                <p style={{
-                  margin: 0,
-                  fontSize: theme.typography.small,
-                  color: theme.colors.accentPink,
-                  lineHeight: 1.4
-                }}>
-                  ⚠️ Warning: This will cause changes in your amounts and balance history.
+              <div style={{ display: 'flex', gap: theme.spacing.sm, alignItems: 'flex-start', padding: theme.spacing.md, background: 'var(--expense-soft)', borderRadius: theme.borderRadius.md, marginBottom: theme.spacing.lg, color: 'var(--expense)' }}>
+                <LuTriangleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+                <p style={{ margin: 0, fontSize: theme.typography.caption, lineHeight: 1.4 }}>
+                  This will change your amounts and balance history.
                 </p>
               </div>
             )}
-            
+
             <div style={{ display: 'flex', gap: theme.spacing.sm }}>
-              <button
-                onClick={() => {
-                  setDeleteWarning(null)
-                  setDeleteTransactions(null)
-                }}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.md,
-                  background: theme.colors.bgCard,
-                  color: theme.colors.textSecondary,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.lg,
-                  fontSize: theme.typography.body,
-                  fontWeight: theme.typography.medium,
-                  cursor: 'pointer',
-                  outline: 'none'
-                }}
-              >
+              <Button variant="secondary" block onClick={closeDeleteWarning}>
                 Cancel
-              </button>
-              <button
-                onClick={handleConfirmDelete}
-                disabled={deleteTransactions === null}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.md,
-                  background: deleteTransactions !== null ? theme.colors.accentPink : theme.colors.bgCardDark,
-                  color: deleteTransactions !== null ? theme.colors.textPrimary : theme.colors.textSecondary,
-                  border: 'none',
-                  borderRadius: theme.borderRadius.lg,
-                  fontSize: theme.typography.body,
-                  fontWeight: theme.typography.medium,
-                  cursor: deleteTransactions !== null ? 'pointer' : 'not-allowed',
-                  outline: 'none',
-                  opacity: deleteTransactions !== null ? 1 : 0.5
-                }}
-              >
-                Confirm
-              </button>
-              </div>
+              </Button>
+              <Button variant="danger-solid" block onClick={confirmDeleteAndNotify} disabled={deleteTransactions === null}>
+                Delete
+              </Button>
+            </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   )
@@ -420,282 +332,201 @@ function CategorySection({ title, categories, onDeleteClick, onRename, hasTransa
     }
     setEditing(null)
   }
-  
+
+  const isIncome = type === 'income'
+  const trimmedNew = newName.trim()
+
   return (
-    <div style={{ marginBottom: theme.spacing.xxxl }}>
-      <h3 style={{ fontSize: theme.typography.body, marginBottom: theme.spacing.md, color: theme.colors.textSecondary, fontWeight: theme.typography.medium }}>{title}</h3>
-      
-      {activeCategories.map(category => (
-        <div
-          key={category.id}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: theme.spacing.md,
-            background: theme.colors.bgCard,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: theme.borderRadius.lg,
-            marginBottom: theme.spacing.sm,
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            boxShadow: theme.shadows.card
-          }}
-        >
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: theme.spacing.sm }}>
-            {editing === category.id ? (
-              <input
-                value={editName}
-                onChange={e => setEditName(e.target.value)}
-                onBlur={saveEdit}
-                onKeyDown={e => e.key === 'Enter' && saveEdit()}
-                autoFocus
-                style={{
-                  flex: 1,
-                  padding: '4px 8px',
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.body,
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            ) : (
-              <>
-                <span style={{ fontSize: theme.typography.body, color: theme.colors.textPrimary }}>{category.name}</span>
-                {category.isDefault && (
-                  <span style={{
-                    fontSize: theme.typography.micro,
-                    padding: '2px 6px',
-                    background: theme.colors.bgCardDark,
-                    color: theme.colors.textSecondary,
-                    borderRadius: '4px'
-                  }}>
-                    default
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-          
-          <div style={{ display: 'flex', gap: theme.spacing.sm, alignItems: 'center' }}>
-            {type === 'expense' && (
-              <button
-                onClick={() => toggleClassification(category.id)}
-                style={{
-                  padding: '4px 8px',
-                  background: category.classification === 'need' ? theme.colors.accentPurple : theme.colors.accentPink,
-                  color: theme.colors.textPrimary,
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontSize: theme.typography.tiny,
-                  cursor: 'pointer',
-                  textTransform: 'capitalize',
-                  fontWeight: theme.typography.medium,
-                  outline: 'none'
-                }}
-              >
-                {category.classification}
-              </button>
-            )}
-            <button
-              onClick={() => startEdit(category)}
-              className="btn-edit btn-edit-small"
-              style={{ outline: 'none' }}
-            >
-              <img 
-                src="/edit-pencil-01-svgrepo-com.svg" 
-                alt="Edit"
-                style={{ filter: 'invert(60%) sepia(10%) saturate(500%) hue-rotate(194deg) brightness(95%) contrast(85%)' }}
-              />
-            </button>
-            {!category.isDefault && (
-              <button
-                onClick={() => onDeleteClick(category)}
-                className="btn-delete btn-delete-small"
-                style={{ outline: 'none' }}
-              >
-                <img 
-                  src="/trash-blank-alt-svgrepo-com.svg" 
-                  alt="Delete"
-                  style={{ filter: 'invert(50%) sepia(20%) saturate(1000%) hue-rotate(320deg) brightness(100%) contrast(90%)' }}
-                />
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
-      
-      {isAddingActive ? (
-        <div style={{ marginTop: theme.spacing.sm }}>
-          <input
-            value={newName}
-            onChange={e => setNewName(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleAdd()}
-            placeholder="Category name"
-            autoFocus
-            style={{
-              width: '100%',
-              padding: theme.spacing.sm,
-              border: `1px solid ${theme.colors.borderSubtle}`,
-              borderRadius: theme.borderRadius.lg,
-              fontSize: theme.typography.body,
-              marginBottom: theme.spacing.sm,
-              background: theme.colors.bgCard,
-              color: theme.colors.textPrimary,
-              outline: 'none'
-            }}
+    <section style={{ marginBottom: theme.spacing.xxl }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
+        <h3 style={{ margin: 0, fontSize: theme.typography.h4, display: 'flex', alignItems: 'baseline', gap: theme.spacing.sm }}>
+          {title}
+          <span style={{ fontFamily: theme.typography.fontFamily, fontSize: theme.typography.caption, fontWeight: 500, color: 'var(--muted)' }}>
+            {activeCategories.length} {activeCategories.length === 1 ? 'category' : 'categories'}
+          </span>
+        </h3>
+        {!isAddingActive && (
+          <Button variant="ghost" size="small" onClick={onStartAdding} aria-label={`Add ${type} category`}>
+            <LuPlus size={16} aria-hidden="true" />
+            Add category
+          </Button>
+        )}
+      </div>
+
+      <div className="card" style={{ overflow: 'hidden' }}>
+        {activeCategories.length === 0 && !isAddingActive && (
+          <EmptyState
+            icon={LuTags}
+            title={`No ${type} categories`}
+            body="Add a category to start sorting your transactions."
+            actionLabel="Add category"
+            onAction={onStartAdding}
+            style={{ padding: theme.spacing.xl }}
           />
-          {type === 'expense' && (
-            <div style={{ display: 'flex', gap: theme.spacing.sm, marginBottom: theme.spacing.sm }}>
-              <button
-                onClick={() => setNewClassification('need')}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.sm,
-                  background: newClassification === 'need' ? theme.colors.accentPurple : theme.colors.bgCard,
-                  color: theme.colors.textPrimary,
-                  border: `1px solid ${newClassification === 'need' ? 'transparent' : theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.lg,
-                  cursor: 'pointer',
-                  fontSize: theme.typography.body,
-                  outline: 'none'
-                }}
-              >
-                Need
-              </button>
-              <button
-                onClick={() => setNewClassification('want')}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.sm,
-                  background: newClassification === 'want' ? theme.colors.accentPurple : theme.colors.bgCard,
-                  color: theme.colors.textPrimary,
-                  border: `1px solid ${newClassification === 'want' ? 'transparent' : theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.lg,
-                  cursor: 'pointer',
-                  fontSize: theme.typography.body,
-                  outline: 'none'
-                }}
-              >
-                Want
-              </button>
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: theme.spacing.sm }}>
-            <button
-              onClick={handleAdd}
-              style={{
-                flex: 1,
-                padding: `${theme.spacing.sm} ${theme.spacing.lg}`,
-                background: theme.colors.accentPurple,
-                color: theme.colors.textPrimary,
-                border: 'none',
-                borderRadius: theme.borderRadius.lg,
-                cursor: 'pointer',
-                fontSize: theme.typography.body,
-                fontWeight: theme.typography.medium,
-                outline: 'none'
-              }}
+        )}
+
+        {activeCategories.map((category, index) => {
+          const isEditing = editing === category.id
+          return (
+            <div
+              key={category.id}
+              style={{ borderTop: index === 0 ? 'none' : '1px solid var(--rule)', padding: `${theme.spacing.xs} ${theme.spacing.sm} ${theme.spacing.xs} ${theme.spacing.lg}`, background: isEditing ? 'var(--surface-2)' : 'transparent' }}
             >
-              Add
-            </button>
-            <button
-              onClick={() => {
-                onCancelAdding()
-                setNewName('')
-                setNewClassification('need')
-              }}
-              style={{
-                flex: 1,
-                padding: `${theme.spacing.sm} ${theme.spacing.lg}`,
-                background: theme.colors.bgCard,
-                border: `1px solid ${theme.colors.borderSubtle}`,
-                borderRadius: theme.borderRadius.lg,
-                cursor: 'pointer',
-                fontSize: theme.typography.body,
-                color: theme.colors.textPrimary,
-                outline: 'none'
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-          
+              {isEditing ? (
+                <div style={{ padding: `${theme.spacing.sm} ${theme.spacing.sm} ${theme.spacing.sm} 0` }}>
+                  <label htmlFor={`edit-${category.id}`} className="field-label">Category name</label>
+                  <input
+                    id={`edit-${category.id}`}
+                    value={editName}
+                    onChange={e => setEditName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') saveEdit()
+                      if (e.key === 'Escape') setEditing(null)
+                    }}
+                    autoFocus
+                    style={{ width: '100%', minHeight: 44, padding: '0 14px', boxSizing: 'border-box', fontSize: theme.typography.body }}
+                  />
+                  <div style={{ display: 'flex', gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
+                    <SaveButton onClick={saveEdit} disabled={!editName.trim()} />
+                    <Button variant="secondary" block onClick={() => setEditing(null)}>Cancel</Button>
                   </div>
-      ) : (
-        <button
-          onClick={onStartAdding}
-          style={{
-            width: '100%',
-            padding: theme.spacing.md,
-            marginTop: theme.spacing.sm,
-            background: theme.colors.bgCardDark,
-            border: `2px dashed ${theme.colors.borderMedium}`,
-            borderRadius: theme.borderRadius.lg,
-            cursor: 'pointer',
-            fontSize: theme.typography.body,
-            color: theme.colors.textSecondary,
-            outline: 'none'
-          }}
-        >
-          + Add category
-        </button>
-      )}
-      {/* Deleted categories: always visible, restore with one tap */}
-      {previousCategories.length > 0 && (
-            <div style={{ marginTop: theme.spacing.lg }}>
-              <button
-                onClick={() => setShowPrevious(!showPrevious)}
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.sm,
-                  background: 'transparent',
-                  border: 'none',
-                  color: theme.colors.textSecondary,
-                  fontSize: theme.typography.small,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: theme.spacing.xs,
-                  outline: 'none'
-                }}
-              >
-                <span>{showPrevious ? '▼' : '▶'}</span>
-                <span>Deleted categories ({previousCategories.length})</span>
-              </button>
-              
-              {showPrevious && (
-                <div style={{ marginTop: theme.spacing.sm, display: 'flex', flexDirection: 'column', gap: theme.spacing.xs }}>
-                  {previousCategories.map(cat => (
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.md, minHeight: 52 }}>
+                  <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: theme.chartColors[index % theme.chartColors.length], flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0, fontSize: theme.typography.body, color: 'var(--ink)', overflowWrap: 'anywhere' }}>
+                    {category.name}
+                    {category.isDefault && (
+                      <span className="chip" style={{ marginLeft: theme.spacing.sm }}>default</span>
+                    )}
+                  </span>
+                  {!isIncome && (
                     <button
-                      key={cat.id}
-                      onClick={() => handleRestoreCategory(cat)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: theme.spacing.sm,
-                        background: theme.colors.bgCardDark,
-                        border: `1px solid ${theme.colors.borderSubtle}`,
-                        borderRadius: theme.borderRadius.lg,
-                        cursor: 'pointer',
-                        fontSize: theme.typography.body,
-                        color: theme.colors.textPrimary,
-                        outline: 'none',
-                        textAlign: 'left'
-                      }}
+                      type="button"
+                      onClick={() => toggleClassification(category.id)}
+                      aria-label={`${category.name} is a ${category.classification}. Change to ${category.classification === 'need' ? 'want' : 'need'}`}
+                      style={{ background: 'transparent', border: 'none', minHeight: 44, padding: 0, display: 'inline-flex', alignItems: 'center' }}
                     >
-                      <span>{cat.name}</span>
-                      <span style={{ fontSize: theme.typography.small, color: theme.colors.textSecondary }}>+ Restore</span>
+                      <span className={`chip ${category.classification === 'need' ? 'chip--accent' : ''}`} style={{ textTransform: 'capitalize' }}>
+                        {category.classification}
+                      </span>
                     </button>
-                  ))}
+                  )}
+                  <button type="button" className="icon-btn" onClick={() => startEdit(category)} aria-label={`Edit ${category.name}`}>
+                    <LuPencil size={18} aria-hidden="true" />
+                  </button>
+                  {!category.isDefault && (
+                    <button type="button" className="icon-btn icon-btn--danger" onClick={() => onDeleteClick(category)} aria-label={`Delete ${category.name}`}>
+                      <LuTrash2 size={18} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
+          )
+        })}
+
+        {isAddingActive && (
+          <div style={{ borderTop: activeCategories.length ? '1px solid var(--rule)' : 'none', padding: theme.spacing.lg, background: 'var(--surface-2)' }}>
+            <label htmlFor={`new-${type}`} className="field-label">New {type} category</label>
+            <input
+              id={`new-${type}`}
+              value={newName}
+              onChange={e => setNewName(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleAdd()}
+              placeholder="Category name"
+              autoFocus
+              style={{ width: '100%', minHeight: 44, padding: '0 14px', boxSizing: 'border-box', fontSize: theme.typography.body }}
+            />
+            {type === 'expense' && (
+              <div role="radiogroup" aria-label="Need or want" style={{ display: 'flex', gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
+                {['need', 'want'].map(option => {
+                  const selected = newClassification === option
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setNewClassification(option)}
+                      style={{
+                        flex: 1,
+                        minHeight: 44,
+                        textTransform: 'capitalize',
+                        fontWeight: 500,
+                        background: selected ? 'var(--accent-soft)' : 'var(--surface)',
+                        color: selected ? 'var(--accent-deep)' : 'var(--ink)',
+                        border: `1.5px solid ${selected ? 'var(--accent)' : 'var(--rule-strong)'}`,
+                        borderRadius: theme.borderRadius.sm
+                      }}
+                    >
+                      {option}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
+              <SaveButton
+                label="Add category"
+                savedLabel="Added"
+                disabled={!trimmedNew}
+                onClick={async () => {
+                  await handleAdd()
+                  showToast(`${trimmedNew} added`, 'success')
+                }}
+              />
+              <Button
+                variant="secondary"
+                block
+                onClick={() => {
+                  onCancelAdding()
+                  setNewName('')
+                  setNewClassification('need')
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Deleted categories: always visible, restore with one tap */}
+      {previousCategories.length > 0 && (
+        <div style={{ marginTop: theme.spacing.md }}>
+          <button
+            type="button"
+            onClick={() => setShowPrevious(!showPrevious)}
+            aria-expanded={showPrevious}
+            style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.xs, minHeight: 44, background: 'transparent', border: 'none', color: 'var(--muted)', fontSize: theme.typography.caption, fontWeight: 500 }}
+          >
+            <LuChevronDown size={16} aria-hidden="true" style={{ transform: showPrevious ? 'rotate(0deg)' : 'rotate(-90deg)', transition: theme.transitions.normal }} />
+            Deleted categories ({previousCategories.length})
+          </button>
+
+          {showPrevious && (
+            <div className="card" style={{ overflow: 'hidden', boxShadow: 'none', background: 'var(--surface-2)' }}>
+              {previousCategories.map((cat, index) => (
+                <div key={cat.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md, padding: `${theme.spacing.xs} ${theme.spacing.sm} ${theme.spacing.xs} ${theme.spacing.lg}`, borderTop: index === 0 ? 'none' : '1px solid var(--rule)' }}>
+                  <span style={{ color: 'var(--muted)', textDecoration: 'line-through', overflowWrap: 'anywhere' }}>{cat.name}</span>
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    onClick={async () => {
+                      await handleRestoreCategory(cat)
+                      showToast(`${cat.name} restored`, 'success')
+                    }}
+                  >
+                    <LuUndo2 size={16} aria-hidden="true" />
+                    Restore
+                  </Button>
+                </div>
+              ))}
+            </div>
           )}
-    </div>
+        </div>
+      )}
+    </section>
   )
 }

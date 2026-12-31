@@ -1,7 +1,5 @@
+import theme from '../../theme'
+
 export default function CreditCard() {
-  return (
-    <div>
-      Credit Card Component
-    </div>
-  )
+  return <div style={{ color: 'var(--muted)', fontSize: theme.typography.body }}>Credit card component</div>
 }

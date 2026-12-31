@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import * as DataRepository from '../repositories/dataRepository'
 import { useAuth } from '../contexts/AuthContext'
+import { beginSave, finishSave, failSave } from '../store/saveStatus'
+import { showToast } from '../features/common/Toast'
 
 /**
  * The data the screens use. Loaded from Supabase only (nothing in browser storage).
@@ -77,13 +79,17 @@ export function useStore() {
       const updated = typeof updater === 'function' ? updater(current) : updater
       setData(updated)
 
+      beginSave()
       DataRepository.saveData(updated)
         .then(() => DataRepository.refreshCache())
         .then((fresh) => {
           if (fresh && fresh.profile) setData(fresh)
+          finishSave()
         })
         .catch((error) => {
           console.error('Error saving to Supabase:', error)
+          failSave('Your last change was not saved. Check your connection and try again.')
+          showToast('Your last change was not saved. Check your connection and try again.', 'error')
         })
     },
     [setData]

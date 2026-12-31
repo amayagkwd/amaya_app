@@ -255,6 +255,17 @@ export function toLegacy(data, flags = {}, now = new Date()) {
       },
       predictMonthEnd: settings?.predictMonthEnd ?? true,
       cardOrder: settings?.cardOrder ?? null,
+      // The name each account was given (for example the bank's name), by legacy payment mode
+      accountNames: {
+        bank: roleAccount(accounts, 'bank')?.name || null,
+        bank2: roleAccount(accounts, 'bank2')?.name || null,
+        cash: roleAccount(accounts, 'cash')?.name || null,
+        credit: roleAccount(accounts, 'card')?.name || null
+      },
+      // Statement (billing) day and payment due day of the credit card, 1 to 31
+      creditCard: roleAccount(accounts, 'card')
+        ? { billingDay: roleAccount(accounts, 'card').billingDay ?? null, dueDay: roleAccount(accounts, 'card').dueDay ?? null }
+        : null,
       isBank2Enabled: Boolean(roleAccount(accounts, 'bank2')),
       isCashEnabled: Boolean(roleAccount(accounts, 'cash')),
       isCreditEnabled: Boolean(roleAccount(accounts, 'card'))

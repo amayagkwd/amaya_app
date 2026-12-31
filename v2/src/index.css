@@ -1,4 +1,92 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+/* Tracker · Cobalt system · light theme.
+   Every colour and font in the app comes from the tokens in :root. See design.md. */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Surfaces: cool neutral greys, so the cards and charts carry the colour */
+  --paper: #f2f3f7;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --surface-3: #e8eaf0;
+  --ink: #0e1117;
+  --ink-2: #353b48;
+  --muted: #626979;
+  --faint: #8e95a4;
+  --rule: rgba(14, 17, 23, 0.08);
+  --rule-strong: rgba(14, 17, 23, 0.16);
+  --scrim: rgba(10, 12, 18, 0.5);
+
+  /* The one accent: cobalt. Buttons, selection, the figure that matters */
+  --accent: #3352f5;
+  --accent-deep: #2440d6;
+  --accent-soft: #e8ecff;
+  --accent-ink: #ffffff;
+
+  /* Signals */
+  --income: #0e8a5c;
+  --income-soft: #e1f4eb;
+  --expense: #d8463a;
+  --expense-soft: #fcebe9;
+  --warn: #b0711a;
+  --warn-soft: #fbf0db;
+  --info: #3352f5;
+  --info-soft: #e8ecff;
+
+  /* Chart and category colours, each one means a series */
+  --cat-1: #3352f5;
+  --cat-2: #f2a516;
+  --cat-3: #12b383;
+  --cat-4: #ef5a4c;
+  --cat-5: #8a5cf6;
+  --cat-6: #13aecb;
+  --cat-7: #9aa1b0;
+  --cat-8: #ec5f9e;
+
+  /* Account cards: the objects of the app */
+  --card-bank-a: #4262ff;
+  --card-bank-b: #1c2fa8;
+  --card-bank2-a: #129c86;
+  --card-bank2-b: #0a5a52;
+  --card-cash-a: #f7d98f;
+  --card-cash-b: #e6ae45;
+  --card-cash-ink: #2b2006;
+  --card-cash-dim: rgba(43, 32, 6, 0.66);
+  --card-credit-a: #34363d;
+  --card-credit-b: #0b0c0f;
+  --card-ink: #ffffff;
+  --card-ink-dim: rgba(255, 255, 255, 0.72);
+
+  /* Elevation: neutral, soft, small */
+  --shadow-1: 0 1px 2px rgba(14, 17, 23, 0.06);
+  --shadow-2: 0 6px 18px rgba(14, 17, 23, 0.08);
+  --shadow-3: 0 16px 36px rgba(14, 17, 23, 0.16);
+
+  /* Shape */
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+
+  /* Space on a 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Type: one family, figures in tabular numerals */
+  --font-display: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --dur-card: 460ms;
+}
 
 * {
   margin: 0;
@@ -6,157 +94,319 @@
   box-sizing: border-box;
 }
 
-:root {
-  /* Dark Theme Colors */
-  --bg-primary: #0d1117;
-  --bg-secondary: #1c2128;
-  --bg-card: rgba(28, 33, 40, 0.6);
-  --bg-card-hover: rgba(28, 33, 40, 0.8);
-  
-  /* Text Colors */
-  --text-primary: #ffffff;
-  --text-secondary: #8b92b0;
-  --text-muted: #5a6080;
-  
-  /* Accent Colors */
-  --accent-cyan: #00e5cc;
-  --accent-pink: #ff6b9d;
-  --accent-purple: #7c6fff;
-  --accent-blue: #5b9eff;
-  --accent-orange: #ffb84d;
-  
-  /* Card Colors */
-  --card-dark: #1c2128;
-  --card-darker: #161b22;
-  
-  /* Shadows */
-  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.5);
-  --shadow-strong: 0 16px 48px rgba(0, 0, 0, 0.6);
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
-  margin: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: var(--bg-primary);
-  color: var(--text-primary);
+  background: var(--paper);
+  color: var(--ink);
   min-height: 100vh;
 }
 
-/* Typography Scale */
-h1, h2, h3, .heading {
-  font-family: 'Space Grotesk', 'Inter', sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+h1,
+h2,
+h3,
+.heading {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
 }
 
-/* Card Utilities */
-.card {
-  background: var(--bg-card);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(139, 146, 176, 0.15);
-  border-radius: 24px;
-  box-shadow: var(--shadow-card);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+/* Money is always set in tabular figures so columns line up */
+.figure,
+.money {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  letter-spacing: -0.01em;
 }
 
-.card:hover {
-  transform: translateY(-2px);
-  background: var(--bg-card-hover);
-  box-shadow: var(--shadow-card-hover);
+/* Focus: visible for keyboard use, instant */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.card-no-hover {
-  background: var(--bg-card);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(139, 146, 176, 0.15);
-  border-radius: 24px;
-  box-shadow: var(--shadow-card);
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
 }
 
-input:focus,
-select:focus,
-button:focus,
-button:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button::-moz-focus-inner {
-  border: 0;
+button:disabled {
+  cursor: not-allowed;
 }
 
 input,
 select,
 textarea {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  border-radius: 12px;
-  transition: all 0.2s ease;
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  border-radius: var(--radius-control);
+  transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--text-muted);
+  color: var(--faint);
 }
 
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
 
-input[type="number"] {
+input[type='number'] {
   -moz-appearance: textfield;
 }
 
-/* Button Utilities */
-.btn-edit {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
 }
 
-.btn-edit img {
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+}
+
+.btn--primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--accent-deep);
+}
+
+.btn--secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--ink-2);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--accent);
+  padding: 0 var(--space-3);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.btn--danger {
+  background: var(--surface);
+  color: var(--expense);
+  border-color: var(--expense);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: var(--expense-soft);
+}
+
+.btn--danger-solid {
+  background: var(--expense);
+  color: #ffffff;
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.btn--small {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  font-size: 14px;
+}
+
+.btn--saved {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+/* Icon buttons keep a 44px hit area */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.icon-btn--quiet {
+  color: var(--faint);
+}
+
+.icon-btn--danger:hover:not(:disabled) {
+  background: var(--expense-soft);
+  color: var(--expense);
+}
+
+/* ---------- Surfaces and pieces ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+}
+
+.card-no-hover {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chip--income {
+  background: var(--income-soft);
+  color: var(--income);
+}
+
+.chip--expense {
+  background: var(--expense-soft);
+  color: var(--expense);
+}
+
+.chip--accent {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+/* A statement rule: a single and a double line, used under totals */
+.ledger-rule {
+  height: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.field-hint {
+  margin-top: var(--space-1);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.field-error {
+  margin-top: var(--space-1);
+  font-size: 13px;
+  color: var(--expense);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 50%, var(--surface-3) 100%);
+  background-size: 200% 100%;
+  border-radius: var(--radius-control);
+  animation: skeleton-shimmer 1.4s linear infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.spinner {
   width: 18px;
   height: 18px;
-  opacity: 0.6;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
 
-.btn-edit-small img {
-  width: 16px;
-  height: 16px;
+/* Hide the browser scrollbar on horizontal carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-.btn-delete {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-}
-
-.btn-delete img {
-  width: 18px;
-  height: 18px;
-  opacity: 0.9;
-}
-
-.btn-delete-small img {
-  width: 16px;
-  height: 16px;
-}
-
-.btn-delete:disabled {
-  cursor: not-allowed;
-  opacity: 0.3;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

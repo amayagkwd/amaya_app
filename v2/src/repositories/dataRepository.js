@@ -40,6 +40,22 @@ async function currentUser() {
   return data.session?.user ?? null
 }
 
+/**
+ * Accounts in the order they were first used (earliest transaction first), then by name.
+ * Keeps bank one and bank two in the same roles after either is renamed.
+ */
+function inUseOrder(accounts, transactions) {
+  const first = new Map()
+  for (const t of transactions) {
+    const at = Date.parse(t.createdAt) || 0
+    if (!first.has(t.accountId) || at < first.get(t.accountId)) first.set(t.accountId, at)
+  }
+  return accounts
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => (first.get(x.a.id) ?? Infinity) - (first.get(y.a.id) ?? Infinity) || x.i - y.i)
+    .map((x) => x.a)
+}
+
 /** Read everything from Supabase and make sure a bank account exists */
 async function readFromSupabase(user) {
   let data = await api.fetchAll(user.id)
@@ -51,6 +67,7 @@ async function readFromSupabase(user) {
     data = await api.fetchAll(user.id)
   }
 
+  data = { ...data, accounts: inUseOrder(data.accounts || [], data.transactions || []) }
   raw = { ...data, userId: user.id, userName: profile?.name || '' }
   return raw
 }
@@ -140,12 +157,41 @@ async function writeChanges(previous, next) {
     const type = role === 'bank2' ? 'bank' : role
     const account = roleAccount(raw.accounts, role)
     if (next.settings[flag]) {
-      if (!account) await api.createAccount({ userId: user.id, userName: raw.userName, name, type })
+      const mode = role === 'card' ? 'credit' : role
+      const given = next.settings.accountNames?.[mode]?.trim()
+      const days = role === 'card' ? next.settings.creditCard || {} : {}
+      if (!account) {
+        await api.createAccount({
+          userId: user.id,
+          userName: raw.userName,
+          name: given || name,
+          type,
+          billingDay: days.billingDay ?? null,
+          dueDay: days.dueDay ?? null
+        })
+      }
     } else if (account) {
       await api.setAccountDeleted(account.id, true)
     }
     accountsChanged = true
   }
+  // 3b. Account names (for example the bank's name) and the card's billing and due days
+  for (const [mode, role] of [['bank', 'bank'], ['bank2', 'bank2'], ['cash', 'cash'], ['credit', 'card']]) {
+    const account = roleAccount(raw.accounts, role)
+    if (!account) continue
+    const given = next.settings?.accountNames?.[mode]?.trim()
+    const days = role === 'card' ? next.settings?.creditCard || {} : {}
+    const nameChanged = Boolean(given) && given !== account.name
+    const daysChanged = role === 'card' && ((days.billingDay ?? null) !== (account.billingDay ?? null) || (days.dueDay ?? null) !== (account.dueDay ?? null))
+    if (!nameChanged && !daysChanged) continue
+    await api.updateAccount(account.id, {
+      name: given || account.name,
+      billingDay: role === 'card' ? days.billingDay ?? null : null,
+      dueDay: role === 'card' ? days.dueDay ?? null : null
+    })
+    accountsChanged = true
+  }
+
   if (accountsChanged) await readFromSupabase(user)
 
   const ctx = contextFor(raw)

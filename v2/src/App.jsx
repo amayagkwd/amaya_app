@@ -1,6 +1,6 @@
 import { todayKey } from './utils/formatDate'
 import { useState } from 'react'
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { useStore } from './hooks/useStore'
 import { usePayments } from './hooks/usePayments'
@@ -9,6 +9,7 @@ import TopBar from './features/common/TopBar'
 import BottomNav from './features/common/BottomNav'
 import BottomSheet from './features/common/BottomSheet'
 import Toast from './features/common/Toast'
+import { ConfirmHost } from './features/common/ui'
 import NavigationHandler from './features/common/NavigationHandler'
 import OnboardingModal from './features/onboarding/OnboardingModal'
 import InitialBalanceModal from './features/onboarding/InitialBalanceModal'
@@ -31,6 +32,7 @@ import { supabase } from './config/supabase'
 
 function AppContent() {
   const navigate = useNavigate()
+  const isHome = useLocation().pathname === '/'
   const { user, loading: authLoading } = useAuth()
   const [data, updateStore, dataLoading, dataError] = useStore()
   const { addTransaction, deleteTransaction } = usePayments(data, updateStore)
@@ -58,27 +60,13 @@ function AppContent() {
         justifyContent: 'center',
         gap: theme.spacing.xl
       }}>
-        {/* Spinner */}
-        <div style={{
-          width: '48px',
-          height: '48px',
-          border: `3px solid ${theme.colors.borderSubtle}`,
-          borderTop: `3px solid ${theme.colors.accentPurple}`,
-          borderRadius: '50%',
-          animation: 'spin 1s linear infinite'
-        }} />
-        <div style={{ 
+        <span className="spinner" style={{ width: 32, height: 32, borderWidth: 3, color: theme.colors.accentPurple }} aria-hidden="true" />
+        <div role="status" style={{
           color: theme.colors.textSecondary,
           fontSize: theme.typography.body
         }}>
-          Loading your data...
+          Loading your data
         </div>
-        <style>{`
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
       </div>
     )
   }
@@ -92,9 +80,10 @@ function AppContent() {
   if (dataError) {
     return (
       <div style={{ minHeight: '100vh', background: theme.colors.bgPrimary, color: theme.colors.textPrimary, padding: theme.spacing.xl, boxSizing: 'border-box' }}>
-        <h3>Could not load your data</h3>
-        <pre style={{ whiteSpace: 'pre-wrap', color: theme.colors.accentPink }}>{String(dataError.message || dataError)}</pre>
-        <button onClick={() => window.location.reload()} style={{ padding: '10px 20px' }}>Reload</button>
+        <h3 style={{ fontSize: theme.typography.h4, marginBottom: theme.spacing.sm }}>Could not load your data</h3>
+        <p style={{ color: theme.colors.textSecondary, marginBottom: theme.spacing.md }}>Check your connection, then try again. Your saved data has not been changed.</p>
+        <pre style={{ whiteSpace: 'pre-wrap', color: theme.colors.accentPink, fontSize: theme.typography.caption, marginBottom: theme.spacing.lg }}>{String(dataError.message || dataError)}</pre>
+        <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>Try again</button>
       </div>
     )
   }
@@ -111,27 +100,13 @@ function AppContent() {
         justifyContent: 'center',
         gap: theme.spacing.xl
       }}>
-        {/* Spinner */}
-        <div style={{
-          width: '48px',
-          height: '48px',
-          border: `3px solid ${theme.colors.borderSubtle}`,
-          borderTop: `3px solid ${theme.colors.accentPurple}`,
-          borderRadius: '50%',
-          animation: 'spin 1s linear infinite'
-        }} />
-        <div style={{ 
+        <span className="spinner" style={{ width: 32, height: 32, borderWidth: 3, color: theme.colors.accentPurple }} aria-hidden="true" />
+        <div role="status" style={{
           color: theme.colors.textSecondary,
           fontSize: theme.typography.body
         }}>
-          Loading your data...
+          Loading your data
         </div>
-        <style>{`
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
       </div>
     )
   }
@@ -292,7 +267,7 @@ function AppContent() {
     }
   }
   
-  const handleInitialBalanceComplete = async (amount) => {
+  const handleInitialBalanceComplete = async (amount, bankName = '') => {
     console.log('=== Initial Balance Setup Started ===')
     console.log('Amount:', amount)
     
@@ -335,8 +310,13 @@ function AppContent() {
     }
     
     console.log('Updating local store...')
+    const name = String(bankName || '').trim()
     updateStore(current => ({
       ...current,
+      // The bank's name is saved as the name of the bank account
+      settings: name
+        ? { ...current.settings, accountNames: { ...(current.settings.accountNames || {}), bank: name } }
+        : current.settings,
       payments: {
         ...current.payments,
         transactions: [...current.payments.transactions, initialTransaction]
@@ -416,7 +396,7 @@ function AppContent() {
         maxWidth: theme.layout.maxWidth,
         margin: '0 auto',
         paddingTop: theme.layout.topBarHeight,
-        paddingBottom: theme.layout.bottomNavHeight,
+        paddingBottom: `calc(${theme.layout.bottomNavHeight} + 88px)`,
         minHeight: `calc(100vh - ${theme.layout.topBarHeight})`
       }}>
         <Routes>
@@ -430,6 +410,7 @@ function AppContent() {
           <Route path="/budget-setup" element={<BudgetSetup data={data} updateStore={updateStore} />} />
           <Route path="/reminders" element={<Reminders data={data} updateStore={updateStore} onOpenBottomSheet={() => handleOpenBottomSheet('reminder')} />} />
         </Routes>
+        {isHome && <InstallBanner inline />}
       </main>
       
       <BottomNav />
@@ -446,9 +427,8 @@ function AppContent() {
         initialPaymentMode={bottomSheetInitialPaymentMode}
       />
       
-      <InstallBanner />
-      
       <Toast />
+      <ConfirmHost />
       
     </div>
   )

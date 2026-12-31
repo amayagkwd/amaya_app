@@ -29,3 +29,7 @@ supabase-export/
 # Local secrets (never commit)
 .env
 .env.*
+
+# Local tool folders (never commit)
+.claude/
+v2/.hallmark/

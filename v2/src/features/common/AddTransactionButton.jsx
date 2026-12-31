@@ -1,40 +1,36 @@
+import { LuPlus } from 'react-icons/lu'
 import theme from '../../theme'
 
+// The one primary action on most screens. It floats above the bottom bar, inside the app column,
+// and every page leaves room under its content so it never covers a row.
 export default function AddTransactionButton({ onClick, mode = 'transaction' }) {
+  const label = mode === 'reminder' ? 'Add reminder' : mode === 'settleup' ? 'Add expense' : 'Add transaction'
   return (
-    <button
-      onClick={onClick}
+    <div
       style={{
         position: 'fixed',
-        bottom: 'calc(68px + 16px)',
-        right: '20px',
-        width: '56px',
-        height: '56px',
-        borderRadius: '50%',
-        background: 'linear-gradient(135deg, #7c6fff, #9d8fff)',
-        color: '#ffffff',
-        border: 'none',
-        fontSize: '24px',
-        fontWeight: 300,
-        cursor: 'pointer',
-        boxShadow: '0 4px 20px rgba(124, 111, 255, 0.5)',
+        left: 0,
+        right: 0,
+        bottom: `calc(${theme.layout.bottomNavHeight} + 16px)`,
+        maxWidth: theme.layout.maxWidth,
+        margin: '0 auto',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: theme.zIndex.fab,
-        transition: 'all 0.3s ease',
-        outline: 'none'
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.transform = 'scale(1.1)'
-        e.currentTarget.style.boxShadow = '0 6px 24px rgba(124, 111, 255, 0.6)'
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.transform = 'scale(1)'
-        e.currentTarget.style.boxShadow = '0 4px 20px rgba(124, 111, 255, 0.5)'
+        justifyContent: 'flex-end',
+        padding: `0 ${theme.spacing.lg}`,
+        pointerEvents: 'none',
+        zIndex: theme.zIndex.fab
       }}
     >
-      +
-    </button>
+      <button
+        type="button"
+        className="btn btn--primary"
+        onClick={onClick}
+        aria-label={label}
+        style={{ pointerEvents: 'auto', minHeight: 52, padding: '0 20px 0 16px', borderRadius: 26, boxShadow: theme.shadows.fab, fontSize: theme.typography.body }}
+      >
+        <LuPlus size={20} strokeWidth={2.4} aria-hidden="true" />
+        Add
+      </button>
+    </div>
   )
 }

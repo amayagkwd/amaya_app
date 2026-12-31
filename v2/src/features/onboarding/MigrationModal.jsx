@@ -1,21 +1,42 @@
 /**
  * Migration Modal
- * 
+ *
  * Offers to migrate localStorage data to Supabase after authentication
  */
 
 import { useState } from 'react'
+import { LuDatabase, LuTriangleAlert } from 'react-icons/lu'
 import theme from '../../theme'
+import { Button } from '../common/ui'
+
+const fullScreen = {
+  position: 'fixed',
+  inset: 0,
+  background: theme.colors.bgPrimary,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: theme.spacing.lg,
+  zIndex: theme.zIndex.modal,
+  overflowY: 'auto'
+}
 
 export default function MigrationModal({ onMigrate, onSkip }) {
-  const [showConfirmation, setShowConfirmation] = useState(false)
   const [showSkipWarning, setShowSkipWarning] = useState(false)
   const [migrating, setMigrating] = useState(false)
+  const [migrateError, setMigrateError] = useState('')
 
   const handleMigrate = async () => {
+    setMigrateError('')
     setMigrating(true)
-    await onMigrate()
-    setMigrating(false)
+    try {
+      await onMigrate()
+    } catch (error) {
+      setMigrateError(error?.message ? `Could not move your data. ${error.message}` : 'Could not move your data. Please try again.')
+    } finally {
+      setMigrating(false)
+    }
   }
 
   const handleSkipClick = () => {
@@ -33,142 +54,42 @@ export default function MigrationModal({ onMigrate, onSkip }) {
 
   if (migrating) {
     return (
-      <div style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: theme.colors.bgPrimary,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: theme.spacing.xl,
-        zIndex: theme.zIndex.modal
-      }}>
-        <div style={{
-          width: '48px',
-          height: '48px',
-          border: `3px solid ${theme.colors.borderSubtle}`,
-          borderTop: `3px solid ${theme.colors.accentPurple}`,
-          borderRadius: '50%',
-          animation: 'spin 1s linear infinite',
-          marginBottom: theme.spacing.xl
-        }} />
-        <h2 style={{
-          fontSize: theme.typography.h3,
-          color: theme.colors.textPrimary,
-          marginBottom: theme.spacing.sm,
-          textAlign: 'center'
-        }}>
-          1 moment please
+      <div style={fullScreen} role="status" aria-live="polite">
+        <span className="spinner" aria-hidden="true" style={{ width: 40, height: 40, borderWidth: 3, color: 'var(--accent)', marginBottom: theme.spacing.xl }} />
+        <h2 style={{ fontSize: theme.typography.h3, marginBottom: theme.spacing.sm, textAlign: 'center' }}>
+          One moment please
         </h2>
-        <p style={{
-          fontSize: theme.typography.body,
-          color: theme.colors.textSecondary,
-          textAlign: 'center',
-          maxWidth: '320px'
-        }}>
-          Now you will be able to access your data using any device with your account
+        <p style={{ fontSize: theme.typography.body, color: 'var(--muted)', textAlign: 'center', maxWidth: 320 }}>
+          Now you will be able to access your data using any device with your account.
         </p>
-        <p style={{
-          fontSize: theme.typography.bodySmall,
-          color: theme.colors.textMuted,
-          marginTop: theme.spacing.md
-        }}>
-          Migrating data...
+        <p style={{ fontSize: theme.typography.bodySmall, color: 'var(--faint)', marginTop: theme.spacing.md }}>
+          Migrating data…
         </p>
-        <style>{`
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
       </div>
     )
   }
 
   if (showSkipWarning) {
     return (
-      <div style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.8)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: theme.spacing.xl,
-        zIndex: theme.zIndex.modal
-      }}>
-        <div style={{
-          background: theme.colors.bgModal,
-          backdropFilter: theme.backdropFilter,
-          WebkitBackdropFilter: theme.backdropFilter,
-          borderRadius: theme.borderRadius.xl,
-          padding: theme.spacing.xxl,
-          maxWidth: '400px',
-          width: '100%',
-          border: `1px solid ${theme.colors.borderSubtle}`
-        }}>
-          <h2 style={{
-            fontSize: theme.typography.h3,
-            color: theme.colors.textPrimary,
-            marginBottom: theme.spacing.lg,
-            textAlign: 'center'
-          }}>
+      <div style={fullScreen}>
+        <div role="alertdialog" aria-labelledby="migration-skip-title" className="card" style={{ width: '100%', maxWidth: 400, padding: theme.spacing.xxl, boxShadow: 'var(--shadow-2)' }}>
+          <span style={{ display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: 'var(--radius-control)', background: 'var(--expense-soft)', color: 'var(--expense)', marginBottom: theme.spacing.lg }}>
+            <LuTriangleAlert size={22} aria-hidden="true" />
+          </span>
+          <h2 id="migration-skip-title" style={{ fontSize: theme.typography.h3, marginBottom: theme.spacing.sm }}>
             Are you sure?
           </h2>
-          <p style={{
-            fontSize: theme.typography.body,
-            color: theme.colors.textSecondary,
-            lineHeight: 1.6,
-            marginBottom: theme.spacing.xl,
-            textAlign: 'center'
-          }}>
-            This means all your local storage and previous transactions will be deleted and this isn't reversible. You will start from scratch.
+          <p style={{ fontSize: theme.typography.body, color: 'var(--muted)', lineHeight: 1.6, marginBottom: theme.spacing.xl }}>
+            This means all your local storage and previous transactions will be deleted and this isn&apos;t reversible. You will start from scratch.
           </p>
-          
-          <div style={{
-            display: 'flex',
-            gap: theme.spacing.md,
-            marginTop: theme.spacing.xl
-          }}>
-            <button
-              onClick={handleCancelSkip}
-              style={{
-                flex: 1,
-                padding: theme.spacing.md,
-                border: `1px solid ${theme.colors.borderSubtle}`,
-                borderRadius: theme.borderRadius.sm,
-                background: theme.colors.bgCardDark,
-                color: theme.colors.textPrimary,
-                fontSize: theme.typography.body,
-                fontWeight: theme.typography.medium,
-                cursor: 'pointer'
-              }}
-            >
-              No
-            </button>
-            <button
-              onClick={handleConfirmSkip}
-              style={{
-                flex: 1,
-                padding: theme.spacing.md,
-                border: 'none',
-                borderRadius: theme.borderRadius.sm,
-                background: '#ff6b9d',
-                color: theme.colors.textPrimary,
-                fontSize: theme.typography.body,
-                fontWeight: theme.typography.medium,
-                cursor: 'pointer'
-              }}
-            >
-              Yes, Delete
-            </button>
+
+          <div style={{ display: 'grid', gap: theme.spacing.sm }}>
+            <Button variant="secondary" block autoFocus onClick={handleCancelSkip}>
+              No, keep my data
+            </Button>
+            <Button variant="danger" block onClick={handleConfirmSkip}>
+              Yes, delete it
+            </Button>
           </div>
         </div>
       </div>
@@ -176,85 +97,32 @@ export default function MigrationModal({ onMigrate, onSkip }) {
   }
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      background: theme.colors.bgPrimary,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: theme.spacing.xl,
-      zIndex: theme.zIndex.modal
-    }}>
-      <div style={{
-        background: theme.colors.bgModal,
-        backdropFilter: theme.backdropFilter,
-        WebkitBackdropFilter: theme.backdropFilter,
-        borderRadius: theme.borderRadius.xl,
-        padding: theme.spacing.xxl,
-        maxWidth: '400px',
-        width: '100%',
-        border: `1px solid ${theme.colors.borderSubtle}`
-      }}>
-        <h1 style={{
-          fontSize: theme.typography.h2,
-          fontWeight: theme.typography.bold,
-          color: theme.colors.textPrimary,
-          marginBottom: theme.spacing.md,
-          textAlign: 'center'
-        }}>
+    <div style={fullScreen}>
+      <div role="dialog" aria-labelledby="migration-title" className="card" style={{ width: '100%', maxWidth: 400, padding: theme.spacing.xxl, boxShadow: 'var(--shadow-2)' }}>
+        <span style={{ display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: 'var(--radius-control)', background: 'var(--accent-soft)', color: 'var(--accent-deep)', marginBottom: theme.spacing.lg }}>
+          <LuDatabase size={22} aria-hidden="true" />
+        </span>
+        <h1 id="migration-title" style={{ fontSize: theme.typography.h2, marginBottom: theme.spacing.sm }}>
           We found previous data
         </h1>
-        <p style={{
-          fontSize: theme.typography.body,
-          color: theme.colors.textSecondary,
-          lineHeight: 1.6,
-          marginBottom: theme.spacing.xl,
-          textAlign: 'center'
-        }}>
+        <p style={{ fontSize: theme.typography.body, color: 'var(--muted)', lineHeight: 1.6, marginBottom: theme.spacing.xl }}>
           Would you like to use this?
         </p>
-        
-        <div style={{
-          display: 'flex',
-          gap: theme.spacing.md,
-          marginTop: theme.spacing.xl
-        }}>
-          <button
-            onClick={handleSkipClick}
-            style={{
-              flex: 1,
-              padding: theme.spacing.md,
-              border: `1px solid ${theme.colors.borderSubtle}`,
-              borderRadius: theme.borderRadius.sm,
-              background: theme.colors.bgCardDark,
-              color: theme.colors.textPrimary,
-              fontSize: theme.typography.body,
-              fontWeight: theme.typography.medium,
-              cursor: 'pointer'
-            }}
-          >
+
+        {migrateError ? (
+          <div role="alert" style={{ display: 'flex', gap: theme.spacing.sm, padding: theme.spacing.md, marginBottom: theme.spacing.lg, background: 'var(--expense-soft)', border: '1px solid var(--expense)', borderRadius: 'var(--radius-control)', color: 'var(--expense)', fontSize: theme.typography.bodySmall }}>
+            <LuTriangleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>{migrateError}</span>
+          </div>
+        ) : null}
+
+        <div style={{ display: 'grid', gap: theme.spacing.sm }}>
+          <Button block autoFocus onClick={handleMigrate}>
+            Yes, use it
+          </Button>
+          <Button variant="secondary" block onClick={handleSkipClick}>
             Skip
-          </button>
-          <button
-            onClick={handleMigrate}
-            style={{
-              flex: 1,
-              padding: theme.spacing.md,
-              border: 'none',
-              borderRadius: theme.borderRadius.sm,
-              background: theme.colors.accentPurple,
-              color: theme.colors.textPrimary,
-              fontSize: theme.typography.body,
-              fontWeight: theme.typography.medium,
-              cursor: 'pointer'
-            }}
-          >
-            Yes
-          </button>
+          </Button>
         </div>
       </div>
     </div>

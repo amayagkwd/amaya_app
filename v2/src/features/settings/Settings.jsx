@@ -1,489 +1,271 @@
-import { monthKeyOf } from '../../utils/formatDate'
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { LuUser, LuTags, LuTarget, LuBell, LuTrendingUp, LuDatabase, LuChevronRight, LuChevronDown, LuDownload, LuUpload, LuLogOut } from 'react-icons/lu'
+import { useAuth } from '../../contexts/AuthContext'
 import { exportData, importData } from '../../store'
 import theme, { componentStyles } from '../../theme'
 import * as DataRepository from '../../repositories/dataRepository'
+import { Button, SectionTitle, confirmDialog } from '../common/ui'
+import { showToast } from '../common/Toast'
+
+const rowStyle = {
+  width: '100%',
+  minHeight: 64,
+  padding: `${theme.spacing.md} ${theme.spacing.lg}`,
+  background: 'transparent',
+  border: 'none',
+  color: 'var(--ink)',
+  display: 'flex',
+  alignItems: 'center',
+  gap: theme.spacing.md,
+  textAlign: 'left'
+}
+
+const dividerStyle = { borderTop: '1px solid var(--rule)' }
+
+function IconTile({ icon: Icon }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ display: 'grid', placeItems: 'center', width: 40, height: 40, borderRadius: theme.borderRadius.sm, background: 'var(--surface-3)', color: 'var(--ink-2)', flexShrink: 0 }}
+    >
+      <Icon size={20} strokeWidth={1.75} />
+    </span>
+  )
+}
+
+function RowText({ title, description }) {
+  return (
+    <span style={{ flex: 1, minWidth: 0 }}>
+      <span style={{ display: 'block', fontSize: theme.typography.h5, fontWeight: 600, color: 'var(--ink)' }}>{title}</span>
+      <span style={{ display: 'block', fontSize: theme.typography.bodySmall, color: 'var(--muted)', marginTop: 2, lineHeight: 1.35 }}>{description}</span>
+    </span>
+  )
+}
+
+function LinkRow({ icon, title, description, onClick, first }) {
+  return (
+    <button type="button" onClick={onClick} className="settings-row" style={{ ...rowStyle, ...(first ? null : dividerStyle), cursor: 'pointer' }}>
+      <IconTile icon={icon} />
+      <RowText title={title} description={description} />
+      <LuChevronRight size={20} aria-hidden="true" style={{ color: 'var(--faint)', flexShrink: 0 }} />
+    </button>
+  )
+}
+
+/** An accessible switch: 44px tall target, accent when on. */
+function Switch({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      style={{ display: 'grid', alignItems: 'center', width: 52, height: 44, background: 'transparent', border: 'none', padding: 0, flexShrink: 0 }}
+    >
+      <span
+        style={{
+          position: 'relative',
+          width: 48,
+          height: 28,
+          borderRadius: 14,
+          background: checked ? 'var(--accent)' : 'var(--surface-3)',
+          border: `1px solid ${checked ? 'var(--accent)' : 'var(--rule-strong)'}`,
+          transition: theme.transitions.normal,
+          boxSizing: 'border-box'
+        }}
+      >
+        <span
+          style={{
+            position: 'absolute',
+            top: 3,
+            left: 3,
+            width: 20,
+            height: 20,
+            borderRadius: '50%',
+            background: checked ? 'var(--accent-ink)' : 'var(--surface)',
+            boxShadow: 'var(--shadow-1)',
+            transform: checked ? 'translateX(20px)' : 'translateX(0)',
+            transition: 'transform var(--dur-short) var(--ease-out)'
+          }}
+        />
+      </span>
+    </button>
+  )
+}
 
 export default function Settings({ data, updateStore }) {
-  const [showImportModal, setShowImportModal] = useState(false)
-  const [selectedFile, setSelectedFile] = useState(null)
   const [dataManagementOpen, setDataManagementOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const fileInputRef = useRef(null)
   const navigate = useNavigate()
+  const { signOut } = useAuth()
+  const [loggingOut, setLoggingOut] = useState(false)
 
-  const handleFileSelect = (e) => {
-    const file = e.target.files[0]
-    if (file && file.type === 'application/json') {
-      setSelectedFile(file)
-      setShowImportModal(true)
+  const handleLogout = async () => {
+    const confirmed = await confirmDialog({
+      title: 'Log out?',
+      message: 'You will need to sign in again to see your data on this device.',
+      confirmLabel: 'Log out',
+      destructive: true
+    })
+    if (!confirmed) return
+
+    setLoggingOut(true)
+    try {
+      await signOut()
+    } catch (error) {
+      console.error('Logout error:', error)
+      showToast('Failed to log out. Please try again.', 'error')
+      setLoggingOut(false)
     }
   }
 
-  const handleImportConfirm = () => {
-    if (selectedFile) {
-      importData(selectedFile, (success, importedData) => {
-        if (success) {
-          updateStore(importedData)
-          setShowImportModal(false)
-          setSelectedFile(null)
-          window.location.reload()
-        }
-      })
+  const predictOn = data.settings?.predictMonthEnd || false
+
+  const handlePredictChange = async (checked) => {
+    const updatedSettings = {
+      ...data.settings,
+      predictMonthEnd: checked
     }
+
+    // Save to Supabase
+    try {
+      await DataRepository.updateSettings(updatedSettings)
+    } catch (error) {
+      console.error('Error updating predictMonthEnd in Supabase:', error)
+    }
+
+    updateStore(current => ({
+      ...current,
+      settings: updatedSettings
+    }))
+    showToast(checked ? 'Month end predictions are on' : 'Month end predictions are off', 'success')
   }
 
-  const handleImportCancel = () => {
-    setShowImportModal(false)
-    setSelectedFile(null)
+  const resetFileInput = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
   }
-  
+
+  const handleFileSelect = async (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    if (file.type !== 'application/json') {
+      showToast('Please choose a JSON backup file.', 'error')
+      resetFileInput()
+      return
+    }
+    const confirmed = await confirmDialog({
+      title: 'Replace all data?',
+      message: 'All your current data will be permanently replaced with the data in this backup. This cannot be undone.',
+      confirmLabel: 'Replace data',
+      destructive: true
+    })
+    if (!confirmed) {
+      resetFileInput()
+      return
+    }
+    importData(file, (success, importedData) => {
+      if (success) {
+        updateStore(importedData)
+        window.location.reload()
+      } else {
+        showToast('Could not import this file. Your data has not been changed.', 'error')
+        resetFileInput()
+      }
+    })
+  }
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      await exportData()
+      showToast('Backup downloaded', 'success')
+    } catch (error) {
+      console.error('Export failed:', error)
+      showToast('Could not export your data. Please try again.', 'error')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
-    <>
-      {/* Background gradient */}
-      <div style={componentStyles.backgroundShine} />
-      
-      <div style={{ ...componentStyles.pageContainer, position: 'relative', zIndex: 1 }}>
+    <div style={componentStyles.pageContainer}>
       <h2 style={componentStyles.pageHeader}>Settings</h2>
-      
-      {/* Profile */}
-      <div style={componentStyles.settingsCard}>
-        <button
-          onClick={() => navigate('/profile')}
-          style={componentStyles.settingsButton}
-          onMouseEnter={(e) => {
-            Object.assign(e.currentTarget.style, componentStyles.settingsButtonHover)
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
-        >
-          <div style={{ textAlign: 'left' }}>
-            <h3 style={componentStyles.settingsTitle}>
-              Profile
-            </h3>
-            <p style={componentStyles.settingsDescription}>
-              Manage your personal information
-            </p>
-          </div>
-          <svg 
-            width="24" 
-            height="24" 
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            strokeWidth="2" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-          >
-            <path d="M9 18l6-6-6-6"></path>
-          </svg>
-        </button>
-      </div>
-      
-      {/* Setup */}
-      <div style={componentStyles.settingsCard}>
-        <button
-          onClick={() => navigate('/setup')}
-          style={componentStyles.settingsButton}
-          onMouseEnter={(e) => {
-            Object.assign(e.currentTarget.style, componentStyles.settingsButtonHover)
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
-        >
-          <div style={{ textAlign: 'left' }}>
-            <h3 style={componentStyles.settingsTitle}>
-              Categories
-            </h3>
-            <p style={componentStyles.settingsDescription}>
-              Manage income and expense categories
-            </p>
-          </div>
-          <svg 
-            width="24" 
-            height="24" 
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            strokeWidth="2" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-          >
-            <path d="M9 18l6-6-6-6"></path>
-          </svg>
-        </button>
+
+      <SectionTitle style={{ marginTop: 0 }}>Account</SectionTitle>
+      <div className="card" style={{ overflow: 'hidden' }}>
+        <LinkRow first icon={LuUser} title="Profile" description="Your name, date of birth and country" onClick={() => navigate('/profile')} />
+        <LinkRow icon={LuTags} title="Categories" description="Income and expense categories" onClick={() => navigate('/setup')} />
       </div>
 
-      {/* Budget Setup */}
-      <div style={componentStyles.settingsCard}>
-        <button
-          onClick={() => navigate('/budget-setup')}
-          style={componentStyles.settingsButton}
-          onMouseEnter={(e) => {
-            Object.assign(e.currentTarget.style, componentStyles.settingsButtonHover)
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
-        >
-          <div style={{ textAlign: 'left' }}>
-            <h3 style={componentStyles.settingsTitle}>
-              Set Monthly Budget
-            </h3>
-            <p style={componentStyles.settingsDescription}>
-              Configure spending limit or savings goal
-            </p>
-          </div>
-          <svg 
-            width="24" 
-            height="24" 
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            strokeWidth="2" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-          >
-            <path d="M9 18l6-6-6-6"></path>
-          </svg>
-        </button>
-      </div>
-
-      {/* Reminders */}
-      <div style={componentStyles.settingsCard}>
-        <button
-          onClick={() => navigate('/reminders')}
-          style={componentStyles.settingsButton}
-          onMouseEnter={(e) => {
-            Object.assign(e.currentTarget.style, componentStyles.settingsButtonHover)
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
-        >
-          <div style={{ textAlign: 'left' }}>
-            <h3 style={componentStyles.settingsTitle}>
-              Reminders
-            </h3>
-            <p style={componentStyles.settingsDescription}>
-              Set up spending alerts and notifications
-            </p>
-          </div>
-          <svg 
-            width="24" 
-            height="24" 
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            strokeWidth="2" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-          >
-            <path d="M9 18l6-6-6-6"></path>
-          </svg>
-        </button>
-      </div>
-
-      {/* Predict Month End Projections Toggle */}
-      <div style={componentStyles.settingsCard}>
-        <div style={{
-          ...componentStyles.settingsButton,
-          cursor: 'default'
-        }}>
-          <div style={{ textAlign: 'left', flex: 1 }}>
-            <h3 style={componentStyles.settingsTitle}>
-              Predict Month End Projections
-            </h3>
-            <p style={componentStyles.settingsDescription}>
-              Show estimated month-end balance based on spending patterns
-            </p>
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={data.settings?.predictMonthEnd || false}
-              onChange={async (e) => {
-                const updatedSettings = {
-                  ...data.settings,
-                  predictMonthEnd: e.target.checked
-                }
-                
-                // Save to Supabase
-                try {
-                  await DataRepository.updateSettings(updatedSettings)
-                } catch (error) {
-                  console.error('Error updating predictMonthEnd in Supabase:', error)
-                }
-                
-                updateStore(current => ({
-                  ...current,
-                  settings: updatedSettings
-                }))
-              }}
-              style={{ display: 'none' }}
-            />
-            <div style={{
-              width: '48px',
-              height: '28px',
-              borderRadius: '14px',
-              background: (data.settings?.predictMonthEnd || false) 
-                ? theme.colors.accentPurple 
-                : theme.colors.bgCardDark,
-              position: 'relative',
-              transition: theme.transitions.normal,
-              border: `1px solid ${(data.settings?.predictMonthEnd || false) 
-                ? theme.colors.accentPurple 
-                : theme.colors.borderSubtle}`
-            }}>
-              <div style={{
-                width: '20px',
-                height: '20px',
-                borderRadius: '50%',
-                background: theme.colors.textPrimary,
-                position: 'absolute',
-                top: '3px',
-                left: (data.settings?.predictMonthEnd || false) ? '24px' : '3px',
-                transition: theme.transitions.normal,
-                boxShadow: theme.shadows.card
-              }} />
-            </div>
-          </label>
+      <SectionTitle>Money</SectionTitle>
+      <div className="card" style={{ overflow: 'hidden' }}>
+        <LinkRow first icon={LuTarget} title="Monthly budget" description="Spending limit or balance to keep" onClick={() => navigate('/budget-setup')} />
+        <LinkRow icon={LuBell} title="Reminders" description="Spending alerts and notifications" onClick={() => navigate('/reminders')} />
+        <div style={{ ...rowStyle, ...dividerStyle }}>
+          <IconTile icon={LuTrendingUp} />
+          <RowText title="Predict month end" description="Forecast the month end" />
+          <Switch checked={predictOn} onChange={handlePredictChange} label="Predict month end projections" />
         </div>
       </div>
-      
-      {/* Data Management */}
-      <div style={componentStyles.settingsCard}>
+
+      <SectionTitle>Data</SectionTitle>
+      <div className="card" style={{ overflow: 'hidden' }}>
         <button
+          type="button"
           onClick={() => setDataManagementOpen(!dataManagementOpen)}
-          style={componentStyles.settingsButton}
-          onMouseEnter={(e) => {
-            Object.assign(e.currentTarget.style, componentStyles.settingsButtonHover)
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
+          aria-expanded={dataManagementOpen}
+          className="settings-row"
+          style={{ ...rowStyle, cursor: 'pointer' }}
         >
-          <div style={{ textAlign: 'left' }}>
-            <h3 style={componentStyles.settingsTitle}>
-              Data Management
-            </h3>
-            <p style={componentStyles.settingsDescription}>
-              Export or import your application data
-            </p>
-          </div>
-          <svg 
-            width="24" 
-            height="24" 
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            strokeWidth="2" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-            style={{
-              transform: dataManagementOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: theme.transitions.normal
-            }}
-          >
-            <path d="M6 9l6 6 6-6"></path>
-          </svg>
+          <IconTile icon={LuDatabase} />
+          <RowText title="Data management" description="Export or import a backup" />
+          <LuChevronDown
+            size={20}
+            aria-hidden="true"
+            style={{ color: 'var(--faint)', flexShrink: 0, transform: dataManagementOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: theme.transitions.normal }}
+          />
         </button>
-        
+
         {dataManagementOpen && (
-          <div style={{ 
-            padding: `0 ${theme.spacing.xl} ${theme.spacing.xl} ${theme.spacing.xl}`,
-            borderTop: `1px solid ${theme.colors.borderSubtle}`
-          }}>
-            <div style={{ paddingTop: theme.spacing.lg }}>
-              <button
-                onClick={exportData}
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.lg,
-                  marginBottom: theme.spacing.md,
-                  background: theme.colors.accentPurple,
-                  color: theme.colors.textPrimary,
-                  border: 'none',
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: 'pointer',
-                  transition: theme.transitions.normal
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.opacity = '0.9'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.opacity = '1'
-                }}
-              >
-                Export Data
-              </button>
+          <div style={{ ...dividerStyle, padding: theme.spacing.lg, background: 'var(--surface-2)' }}>
+            <p style={{ margin: `0 0 ${theme.spacing.md}`, fontSize: theme.typography.bodySmall, color: 'var(--muted)' }}>
+              Export saves all your accounts, categories and transactions to a file on this device.
+            </p>
+            <Button variant="primary" block onClick={handleExport} loading={exporting}>
+              <LuDownload size={18} aria-hidden="true" />
+              Export data
+            </Button>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                onChange={handleFileSelect}
-                style={{ display: 'none' }}
-              />
-
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.lg,
-                  background: 'rgba(124, 111, 255, 0.2)',
-                  color: theme.colors.accentPurple,
-                  border: `1px solid rgba(124, 111, 255, 0.35)`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: 'pointer',
-                  transition: theme.transitions.normal
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(124, 111, 255, 0.3)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(124, 111, 255, 0.2)'
-                }}
-              >
-                Import Data
-              </button>
-            </div>
+            <p style={{ margin: `${theme.spacing.xl} 0 ${theme.spacing.md}`, fontSize: theme.typography.bodySmall, color: 'var(--muted)' }}>
+              Import restores a backup file. It replaces everything you have now, so you will be asked to confirm first.
+            </p>
+            <input ref={fileInputRef} type="file" accept="application/json" onChange={handleFileSelect} style={{ display: 'none' }} />
+            <Button variant="secondary" block onClick={() => fileInputRef.current?.click()}>
+              <LuUpload size={18} aria-hidden="true" />
+              Import data
+            </Button>
           </div>
         )}
       </div>
 
-      {showImportModal && (
-        <>
-          <div
-            onClick={handleImportCancel}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0, 0, 0, 0.7)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
-              zIndex: theme.zIndex.modal
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            background: 'rgba(28, 33, 40, 0.98)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-            borderRadius: theme.borderRadius.xxxl,
-            padding: theme.spacing.xxxl,
-            width: '90%',
-            maxWidth: '420px',
-            zIndex: theme.zIndex.modal + 1,
-            border: `1px solid ${theme.colors.borderMedium}`,
-            boxShadow: theme.shadows.strong
-          }}>
-            <div style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: theme.borderRadius.xl,
-              background: 'rgba(255, 107, 157, 0.2)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 20px',
-              border: '1px solid rgba(255, 107, 157, 0.3)'
-            }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ff6b9d" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                <line x1="12" y1="9" x2="12" y2="13"></line>
-                <line x1="12" y1="17" x2="12.01" y2="17"></line>
-              </svg>
-            </div>
-
-            <h3 style={{ 
-              margin: '0 0 12px 0', 
-              fontSize: theme.typography.h3, 
-              fontWeight: theme.typography.bold, 
-              color: theme.colors.textPrimary,
-              textAlign: 'center',
-              letterSpacing: '-0.01em'
-            }}>
-              Replace All Data?
-            </h3>
-
-            <p style={{ 
-              margin: '0 0 28px 0', 
-              fontSize: theme.typography.body, 
-              color: theme.colors.textSecondary,
-              textAlign: 'center',
-              lineHeight: 1.6
-            }}>
-              All your current data will be permanently replaced with the imported data. This action cannot be undone.
-            </p>
-
-            <div style={{ display: 'flex', gap: theme.spacing.md }}>
-              <button
-                onClick={handleImportCancel}
-                style={{
-                  flex: 1,
-                  padding: '16px',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  color: 'rgba(255, 255, 255, 0.8)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderRadius: theme.borderRadius.xl,
-                  cursor: 'pointer',
-                  fontSize: theme.typography.h6,
-                  fontWeight: theme.typography.semiBold,
-                  transition: theme.transitions.normal
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleImportConfirm}
-                style={{
-                  flex: 1,
-                  padding: '16px',
-                  background: 'linear-gradient(135deg, #ff6b9d, #ff8bb3)',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: theme.borderRadius.xl,
-                  cursor: 'pointer',
-                  fontSize: theme.typography.h6,
-                  fontWeight: theme.typography.semiBold,
-                  boxShadow: theme.shadows.glow.pink,
-                  transition: theme.transitions.normal
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                  e.currentTarget.style.boxShadow = '0 4px 16px rgba(255, 107, 157, 0.5)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)'
-                  e.currentTarget.style.boxShadow = theme.shadows.glow.pink
-                }}
-              >
-                Replace Data
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      {/* Log out stands on its own at the end of the page */}
+      <div className="card" style={{ overflow: 'hidden', marginTop: theme.spacing.xl }}>
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="settings-row"
+          style={{ ...rowStyle, minHeight: 56, justifyContent: 'center', gap: theme.spacing.sm, cursor: loggingOut ? 'default' : 'pointer', color: 'var(--expense)', fontFamily: 'inherit', fontSize: theme.typography.body, fontWeight: 600 }}
+        >
+          {loggingOut ? <span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} aria-hidden="true" /> : <LuLogOut size={18} aria-hidden="true" />}
+          {loggingOut ? 'Logging out…' : 'Log out'}
+        </button>
+      </div>
     </div>
-    </>
   )
 }

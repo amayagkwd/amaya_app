@@ -1,103 +1,82 @@
 import { useNavigate, useLocation } from 'react-router-dom'
+import { LuHouse, LuWallet, LuChartPie, LuUsers, LuSettings } from 'react-icons/lu'
 import theme from '../../theme'
+
+const navItems = [
+  { id: 'home', label: 'Home', path: '/', Icon: LuHouse },
+  { id: 'payments', label: 'Payments', path: '/payments', Icon: LuWallet },
+  { id: 'insights', label: 'Insights', path: '/insights', Icon: LuChartPie },
+  { id: 'settleup', label: 'Settle up', path: '/settleup', Icon: LuUsers },
+  { id: 'settings', label: 'Settings', path: '/settings', Icon: LuSettings }
+]
 
 export default function BottomNav() {
   const navigate = useNavigate()
   const location = useLocation()
-  
-  const navItems = [
-    { id: 'home', label: 'Home', path: '/', icon: '/home-4-svgrepo-com.svg', size: '24px' },
-    { id: 'payments', label: 'Payments', path: '/payments', icon: '/currency-inr-bold-svgrepo-com.svg', size: '24px' },
-    { id: 'insights', label: 'Insights', path: '/insights', icon: '/insights-svgrepo-com.svg', size: '24px' },
-    { id: 'settleup', label: 'Settle Up', path: '/settleup', icon: '/friend-svgrepo-com.svg', size: '24px' },
-    { id: 'settings', label: 'Settings', path: '/settings', icon: '/settings-svgrepo-com.svg', size: '22px' }
-  ]
-  
+
   const isActive = (path) => location.pathname === path
-  
+
   const handleNavClick = (path) => {
     if (location.pathname === path) {
       return // Already on this page
     }
-    
+
     navigate(path)
   }
-  
+
   return (
-    <nav style={{
-      position: 'fixed',
-      bottom: 0,
-      left: 0,
-      right: 0,
-      background: theme.colors.bgSecondary,
-      borderTop: 'none',
-      display: 'flex',
-      justifyContent: 'space-evenly',
-      alignItems: 'center',
-      padding: `${theme.spacing.sm} 0 ${theme.spacing.md} 0`,
-      maxWidth: theme.layout.maxWidth,
-      margin: '0 auto',
-      zIndex: theme.zIndex.bottomNav,
-      paddingTop: theme.spacing.md
-    }}>
-      {navItems.map(item => (
-        <button
-          key={item.id}
-          onClick={() => handleNavClick(item.path)}
-          style={{
-            background: 'none',
-            border: 'none',
-            padding: '0',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '6px',
-            color: isActive(item.path) ? theme.colors.accentPurple : theme.colors.textSecondary,
-            transition: theme.transitions.smooth,
-            minWidth: '60px',
-            position: 'relative',
-            outline: 'none',
-            WebkitTapHighlightColor: 'transparent'
-          }}
-        >
-          {/* Top indicator line */}
-          <div style={{
-            position: 'absolute',
-            top: '-12px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: isActive(item.path) ? '40px' : '0px',
-            height: '4px',
-            background: isActive(item.path) ? theme.colors.accentPurple : 'transparent',
-            borderRadius: '0 0 4px 4px',
-            transition: theme.transitions.smooth,
-            boxShadow: isActive(item.path) ? '0 2px 16px rgba(124, 111, 255, 0.8)' : 'none'
-          }} />
-          
-          <img 
-            src={item.icon} 
-            alt={item.label}
-            style={{ 
-              width: item.size || '26px', 
-              height: item.size || '26px',
-              filter: isActive(item.path) 
-                ? 'brightness(0) invert(1) sepia(1) saturate(5) hue-rotate(222deg)'
-                : 'brightness(0) invert(1) opacity(0.6)',
-              transition: 'all 0.3s ease'
-            }} 
-          />
-          <span style={{ 
-            fontWeight: isActive(item.path) ? theme.typography.semiBold : theme.typography.medium,
-            letterSpacing: '0.01em',
-            color: isActive(item.path) ? theme.colors.accentPurple : theme.colors.textSecondary,
-            whiteSpace: 'nowrap',
-            fontSize: '10px'
-          }}>
-            {item.label}
-          </span>
-        </button>
-      ))}
+    <nav
+      aria-label="Main"
+      style={{
+        position: 'fixed',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: theme.layout.bottomNavHeight,
+        background: theme.colors.bgSecondary,
+        borderTop: `1px solid ${theme.colors.borderSubtle}`,
+        display: 'flex',
+        justifyContent: 'space-around',
+        alignItems: 'stretch',
+        maxWidth: theme.layout.maxWidth,
+        margin: '0 auto',
+        padding: `0 ${theme.spacing.xs}`,
+        zIndex: theme.zIndex.bottomNav
+      }}
+    >
+      {navItems.map(({ id, label, path, Icon }) => {
+        const active = isActive(path)
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => handleNavClick(path)}
+            aria-current={active ? 'page' : undefined}
+            style={{
+              flex: 1,
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              color: active ? theme.colors.accentPurple : theme.colors.textSecondary,
+              transition: theme.transitions.fast,
+              position: 'relative'
+            }}
+          >
+            {/* A short rule marks the current page */}
+            <span
+              aria-hidden="true"
+              style={{ position: 'absolute', top: -1, left: '50%', transform: 'translateX(-50%)', width: active ? 28 : 0, height: 2, background: theme.colors.accentPurple, transition: 'width 0s' }}
+            />
+            <Icon size={22} strokeWidth={active ? 2.2 : 1.75} aria-hidden="true" />
+            <span style={{ fontSize: theme.typography.tiny, fontWeight: active ? 600 : 500, whiteSpace: 'nowrap' }}>{label}</span>
+          </button>
+        )
+      })}
     </nav>
   )
 }

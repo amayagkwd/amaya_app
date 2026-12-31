@@ -1,6 +1,6 @@
-import { useCardReorder, orderedCardKeys } from './cardReorder'
+import { orderedCardKeys } from './cardReorder'
 import { todayKey, monthKeyOf } from '../../utils/formatDate'
-import { useMemo, useState, useRef } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getGreeting, getTodayDate } from '../../utils/formatDate'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -11,33 +11,32 @@ import AddTransactionButton from '../common/AddTransactionButton'
 import { showToast } from '../common/Toast'
 import uuidv4 from '../../utils/uuid'
 import * as DataRepository from '../../repositories/dataRepository'
-import theme, { componentStyles } from '../../theme'
-import Cash from '../payments/Cash'
+import theme from '../../theme'
+import { LuChevronRight, LuReceipt, LuTrendingDown, LuTrendingUp, LuTarget, LuClock } from 'react-icons/lu'
+import { Button, SaveButton, Money, Field, EmptyState } from '../common/ui'
+import CardStack from './CardStack'
+import { AccountFace, CreditFace, AddCardFace } from './AccountFaces'
+import { Sheet, AddCardChooser, NewAccountSheet, CreditCardSheet } from './AccountSheets'
 
 export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
   const navigate = useNavigate()
-  const [currentForecastIndex, setCurrentForecastIndex] = useState(0)
-  const forecastCarouselRef = useRef(null)
-  const [currentPaymentsIndex, setCurrentPaymentsIndex] = useState(0)
-  const paymentsCarouselRef = useRef(null)
-  const [dragActive, setDragActive] = useState(false)
+  const [deckIndex, setDeckIndex] = useState(0)
+  const [addChooserOpen, setAddChooserOpen] = useState(false)
+  const [newAccountKind, setNewAccountKind] = useState(null) // 'bank2' | 'cash'
+  const [creditSheet, setCreditSheet] = useState(null)       // 'add' | 'edit'
+  const [editedName, setEditedName] = useState('')
   // Enabled cards first (in the saved order), then the disabled ones
   const cardEnabled = { bank: true, bank2: !!data.settings?.isBank2Enabled, credit: !!data.settings?.isCreditEnabled, cash: !!data.settings?.isCashEnabled }
   const cardOrder = orderedCardKeys(data.settings?.cardOrder, cardEnabled)
-  const cardRank = Object.fromEntries(cardOrder.map((key, i) => [key, i]))
-  const commitCardOrder = (next) => updateStore(current => ({ ...current, settings: { ...current.settings, cardOrder: next } }))
-  const { bindCard } = useCardReorder({ containerRef: paymentsCarouselRef, order: cardOrder, onCommit: commitCardOrder, onDragChange: setDragActive })
   const [balanceEditOpen, setBalanceEditOpen] = useState(false)
   const [editedBalance, setEditedBalance] = useState('')
   const [balanceDate, setBalanceDate] = useState('')
   const [balanceNote, setBalanceNote] = useState('')
   const [isYearly, setIsYearly] = useState(false)
-  const [cashModalOpen, setCashModalOpen] = useState(false)
   const [cashBalanceEditOpen, setCashBalanceEditOpen] = useState(false)
   const [editedCashBalance, setEditedCashBalance] = useState('')
   const [cashBalanceDate, setCashBalanceDate] = useState('')
   const [cashBalanceNote, setCashBalanceNote] = useState('')
-  const [bank2ModalOpen, setBank2ModalOpen] = useState(false)
   const [bank2BalanceEditOpen, setBank2BalanceEditOpen] = useState(false)
   const [editedBank2Balance, setEditedBank2Balance] = useState('')
   const [bank2BalanceDate, setBank2BalanceDate] = useState('')
@@ -89,43 +88,7 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
   })
   const creditStats = creditFinancials.stats
 
-  const handleForecastScroll = () => {
-    if (forecastCarouselRef.current) {
-      const scrollLeft = forecastCarouselRef.current.scrollLeft
-      const containerWidth = forecastCarouselRef.current.offsetWidth
-      const index = Math.round(scrollLeft / containerWidth)
-      setCurrentForecastIndex(index)
-    }
-  }
 
-  const scrollToForecast = (index) => {
-    if (forecastCarouselRef.current) {
-      const containerWidth = forecastCarouselRef.current.offsetWidth
-      forecastCarouselRef.current.scrollTo({
-        left: index * containerWidth,
-        behavior: 'smooth'
-      })
-    }
-  }
-
-  const handlePaymentsScroll = () => {
-    if (paymentsCarouselRef.current) {
-      const scrollLeft = paymentsCarouselRef.current.scrollLeft
-      const containerWidth = paymentsCarouselRef.current.offsetWidth
-      const index = Math.round(scrollLeft / containerWidth)
-      setCurrentPaymentsIndex(index)
-    }
-  }
-
-  const scrollToPayments = (index) => {
-    if (paymentsCarouselRef.current) {
-      const containerWidth = paymentsCarouselRef.current.offsetWidth
-      paymentsCarouselRef.current.scrollTo({
-        left: index * containerWidth,
-        behavior: 'smooth'
-      })
-    }
-  }
 
   const forecast = useMemo(() => {
     const currentDay = now.getDate()
@@ -197,13 +160,7 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
     }
   }, [data.payments.transactions, data.settings?.hasSeenForecast, currentBalance, updateStore, now])
 
-  const showForecast = forecast !== null
 
-  // Determine if we should show the forecast grid
-  // Show grid if: budget is enabled OR (forecast exists AND prediction is enabled)
-  const showForecastGrid = isBudgetEnabled || (showForecast && isPredictMonthEndEnabled)
-
-  const balanceColor = stats.balance >= 0 ? theme.dashboardColors.cyan : theme.dashboardColors.pink
 
   // Get last 4 transactions
   const recentTransactions = useMemo(() => {
@@ -274,11 +231,7 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
     setBalanceEditOpen(false)
   }
 
-  const handleCashClick = () => {
-    setCashModalOpen(true)
-  }
-
-  const handleCashSave = async (amount) => {
+  const handleCashSave = async (amount, name = 'Cash') => {
     // Create initial cash balance transaction
     const transaction = {
       id: uuidv4(),
@@ -308,18 +261,10 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
         cashBalance: amount,
         transactions: [...current.payments.transactions, transaction]
       },
-      settings: {
-        ...current.settings,
-        isCashEnabled: true
-      }
+      settings: withAddedCard(current.settings, 'cash', name)
     }))
 
-    showToast(`Cash balance set to ${formatCurrency(amount, data.profile.country)}`)
-    setCashModalOpen(false)
-  }
-
-  const handleCashClose = () => {
-    setCashModalOpen(false)
+    showToast(`Cash added with ${formatCurrency(amount, data.profile.country)}`)
   }
 
   const handleCashBalanceClick = (e) => {
@@ -372,11 +317,7 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
     setCashBalanceEditOpen(false)
   }
 
-  const handleBank2Click = () => {
-    setBank2ModalOpen(true)
-  }
-
-  const handleBank2Save = async (amount) => {
+  const handleBank2Save = async (amount, name = '') => {
     // Create initial cash balance transaction
     const transaction = {
       id: uuidv4(),
@@ -406,18 +347,10 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
         bank2Balance: amount,
         transactions: [...current.payments.transactions, transaction]
       },
-      settings: {
-        ...current.settings,
-        isBank2Enabled: true
-      }
+      settings: withAddedCard(current.settings, 'bank2', name)
     }))
 
-    showToast(`Bank Two balance set to ${formatCurrency(amount, data.profile.country)}`)
-    setBank2ModalOpen(false)
-  }
-
-  const handleBank2Close = () => {
-    setBank2ModalOpen(false)
+    showToast(`${name || 'Bank two'} added with ${formatCurrency(amount, data.profile.country)}`)
   }
 
   const handleBank2BalanceClick = (e) => {
@@ -470,1423 +403,248 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
     setBank2BalanceEditOpen(false)
   }
 
+  const country = data.profile.country
+  const names = data.settings?.accountNames || {}
+  const creditInfo = data.settings?.creditCard || {}
+  const periodLabel = isYearly ? 'This year' : 'This month'
+  const greeting = getGreeting(data.profile.name)
+
+  // Default account names from the database read better as plain labels
+  const displayName = {
+    bank: names.bank && names.bank !== 'Bank' ? names.bank : 'Bank account',
+    bank2: names.bank2 && names.bank2 !== 'Bank Two' ? names.bank2 : 'Bank two',
+    cash: names.cash || 'Cash',
+    credit: names.credit && names.credit !== 'Credit Card' ? names.credit : 'Credit card',
+  }
+
+  const saveName = (mode, value) => {
+    const next = String(value || '').trim()
+    if (!next || next === (names[mode] || '')) return
+    updateStore(current => ({
+      ...current,
+      settings: { ...current.settings, accountNames: { ...(current.settings.accountNames || {}), [mode]: next } },
+    }))
+  }
+
+  // The deck: accounts in the order they were added, then the add card
+  const enabledKeys = cardOrder.filter(k => cardEnabled[k])
+  const addable = ['bank2', 'credit', 'cash'].filter(k => !cardEnabled[k])
+  const addHint = (() => {
+    const words = addable.map(k => ({ bank2: 'bank account', credit: 'credit card', cash: 'cash' }[k]))
+    const text = words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0] || ''
+    return text.charAt(0).toUpperCase() + text.slice(1)
+  })()
+
+  const outstanding = -(creditFinancials.currentBalance ?? creditStats.balance)
+
+  const renderFace = (key) => {
+    if (key === 'credit') {
+      return (
+        <CreditFace
+          name={displayName.credit}
+          outstanding={outstanding}
+          spent={creditStats.expenses}
+          billingDay={creditInfo.billingDay}
+          dueDay={creditInfo.dueDay}
+          country={country}
+          onEdit={() => setCreditSheet('edit')}
+          onExpense={() => onOpenBottomSheet('transaction', 'expense', 'credit')}
+          onPayment={() => onOpenBottomSheet('transaction', 'income', 'credit')}
+        />
+      )
+    }
+    const conf = {
+      bank: { s: stats, edit: (e) => { setEditedName(displayName.bank === 'Bank account' ? '' : displayName.bank); handleBalanceClick(e) }, type: 'Bank account' },
+      bank2: { s: bank2Stats, edit: (e) => { setEditedName(displayName.bank2 === 'Bank two' ? '' : displayName.bank2); handleBank2BalanceClick(e) }, type: 'Bank account' },
+      cash: { s: cashStats, edit: handleCashBalanceClick, type: 'Cash' },
+    }[key]
+    return (
+      <AccountFace
+        kind={key}
+        name={displayName[key]}
+        typeLabel={key === 'bank' && displayName.bank === 'Bank account' ? 'Main account' : conf.type}
+        period={periodLabel}
+        balance={conf.s.balance}
+        income={conf.s.income}
+        expenses={conf.s.expenses}
+        country={country}
+        onEdit={conf.edit}
+        onIncome={() => onOpenBottomSheet('transaction', 'income', key === 'bank' ? undefined : key)}
+        onExpense={() => onOpenBottomSheet('transaction', 'expense', key === 'bank' ? undefined : key)}
+      />
+    )
+  }
+
+  const deckCards = [
+    ...enabledKeys.map(key => ({ key, title: displayName[key], render: () => renderFace(key) })),
+    ...(addable.length ? [{ key: 'add', title: 'Add a card', render: () => <AddCardFace onAdd={() => setAddChooserOpen(true)} hint={addHint} /> }] : []),
+  ]
+  const deckAt = Math.min(deckIndex, deckCards.length - 1)
+
+  const handleAddPick = (kind) => {
+    setAddChooserOpen(false)
+    if (kind === 'credit') setCreditSheet('add')
+    else setNewAccountKind(kind)
+  }
+
+  const handleNewAccountSave = async (name, amount) => {
+    if (newAccountKind === 'bank2') await handleBank2Save(amount, name)
+    else await handleCashSave(amount, name)
+    setNewAccountKind(null)
+    setDeckIndex(enabledKeys.length)
+  }
+
+  const handleCreditAdd = ({ name, outstanding: owed, billingDay, dueDay }) => {
+    const opening = owed > 0
+      ? {
+          id: uuidv4(),
+          type: 'credit-balance',
+          amount: owed,
+          category: 'Credit card balance',
+          categoryId: 'credit-balance',
+          date: todayKey(),
+          note: 'Outstanding when the card was added',
+          timestamp: Date.now(),
+          paymentMode: 'credit',
+          isBalanceUpdate: true,
+          balanceChange: -owed,
+        }
+      : null
+    updateStore(current => ({
+      ...current,
+      settings: { ...withAddedCard(current.settings, 'credit', name), creditCard: { billingDay, dueDay } },
+      payments: {
+        ...current.payments,
+        transactions: opening ? [...current.payments.transactions, opening] : current.payments.transactions,
+      },
+    }))
+    showToast(`${name} added`)
+    setCreditSheet(null)
+    setDeckIndex(enabledKeys.length)
+  }
+
+  const handleCreditEdit = ({ name, outstanding: owed, billingDay, dueDay }) => {
+    const difference = owed - Math.max(0, outstanding)
+    const adjustment = Math.abs(difference) >= 0.01
+      ? {
+          id: uuidv4(),
+          type: 'credit-balance-update',
+          amount: Math.abs(difference),
+          category: 'Credit card balance updated',
+          categoryId: 'credit-balance-update',
+          date: todayKey(),
+          note: null,
+          timestamp: Date.now(),
+          paymentMode: 'credit',
+          isBalanceUpdate: true,
+          balanceChange: -difference,
+        }
+      : null
+    updateStore(current => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        accountNames: { ...(current.settings.accountNames || {}), credit: name },
+        creditCard: { billingDay, dueDay },
+      },
+      payments: {
+        ...current.payments,
+        transactions: adjustment ? [...current.payments.transactions, adjustment] : current.payments.transactions,
+      },
+    }))
+    showToast('Credit card saved')
+    setCreditSheet(null)
+  }
+
+  const showHelpers = (isBudgetEnabled && budgetData) || (isPredictMonthEndEnabled && forecast)
+
   return (
     <div
       style={{
         minHeight: '100%',
         boxSizing: 'border-box',
-        padding: '20px 16px 128px',
-        background: theme.dashboardColors.page,
-        color: theme.dashboardColors.white,
+        padding: `${theme.spacing.lg} ${theme.spacing.lg} ${theme.spacing.xxl}`,
+        color: 'var(--ink)',
         fontFamily: theme.typography.fontFamily,
         position: 'relative',
       }}
     >
-      {/* Background shine effect */}
-      <div style={componentStyles.backgroundShine} />
-      {/* Greeting */}
-      <section style={{ marginBottom: 18, position: 'relative', zIndex: 1 }}>
-        <h2
-          style={{
-            ...componentStyles.greeting,
-            margin: 0,
-            color: theme.dashboardColors.white,
-            fontSize: 'clamp(32px, 7vw, 42px)',
-            lineHeight: 1.2,
-            fontWeight: 800,
-            letterSpacing: '-0.045em',
-          }}
-        >
-          {getGreeting(data.profile.name).greeting},
-          <br />
-          {getGreeting(data.profile.name).name}.
-        </h2>
-
-        <p
-          style={{
-            ...componentStyles.greetingDate,
-            margin: '8px 0 0',
-            color: '#9BA9C2',
-            fontSize: 15,
-            fontWeight: 500,
-          }}
-        >
-          {getTodayDate()}
-        </p>
-      </section>
-
-      {/* Payments - Now with carousel */}
-      <div
-        role="button"
-        tabIndex={0}
-        style={{
-          ...componentStyles.dashboardCard,
-          cursor: 'default',
-          position: 'relative',
-          overflow: 'hidden',
-          padding: 0,
-          transition: 'transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease',
-          zIndex: dragActive ? 1002 : 1,
-          display: 'flex',
-          flexDirection: 'column'
-        }}
-      >
-        <div 
-          ref={paymentsCarouselRef}
-          onScroll={handlePaymentsScroll}
-          onTouchStart={(e) => e.stopPropagation()}
-          onTouchMove={(e) => e.stopPropagation()}
-          onTouchEnd={(e) => e.stopPropagation()}
-          style={{
-            display: 'flex',
-            overflowX: 'scroll',
-            scrollSnapType: 'x mandatory',
-            gap: '0px',
-            scrollbarWidth: 'none',
-            msOverflowStyle: 'none',
-            WebkitOverflowScrolling: 'auto',
-            flex: 1
-          }}
-        >
-          <style>
-            {`
-              div::-webkit-scrollbar {
-                display: none;
-              }
-            `}
-          </style>
-          
-          {/* First card - Bank Account */}
-          <div 
-            className="payment-card-bank"
-            {...bindCard('bank')}
-            style={{ order: cardRank['bank'], 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '18px 20px',
-            boxSizing: 'border-box',
-            position: 'relative',
-            overflow: 'hidden',
-            isolation: 'isolate',
-            background: `
-              radial-gradient(
-                circle at 0% 0%,
-                rgba(91, 158, 255, 0.32) 0%,
-                rgba(91, 158, 255, 0.12) 45%,
-                transparent 75%
-              ),
-              radial-gradient(
-                ellipse at 0% 100%,
-                rgba(0, 0, 0, 0.8) 0%,
-                rgba(0, 0, 0, 0.6) 30%,
-                transparent 60%
-              ),
-              linear-gradient(
-                180deg,
-                transparent 0%,
-                transparent 70%,
-                rgba(0, 0, 0, 0.5) 85%,
-                rgba(0, 0, 0, 1) 100%
-              ),
-              linear-gradient(
-                180deg,
-                rgba(16, 32, 52, 0.98) 0%,
-                rgba(10, 18, 28, 0.98) 50%,
-                rgba(6, 10, 14, 0.98) 75%,
-                rgba(0, 0, 0, 1) 100%
-              )
-            `
-          }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                position: 'relative',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  background: 'rgba(91,158,255,0.12)',
-                }}>
-                  <img 
-                    src="/bank-svgrepo-com.svg" 
-                    alt="Bank" 
-                    width="20" 
-                    height="20"
-                    style={{ 
-                      display: 'block',
-                      filter: 'brightness(0) saturate(100%) invert(59%) sepia(46%) saturate(2138%) hue-rotate(192deg) brightness(103%) contrast(101%)'
-                    }}
-                  />
-                </div>
-
-                <h3
-                  style={{
-                    margin: 0,
-                    color: '#5B9EFF',
-                    fontSize: 17,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Bank Account
-                </h3>
-              </div>
-            </div>
-
-            <div
-              onClick={handleBalanceClick}
-              style={{
-                marginTop: 16,
-                marginBottom: 14,
-                color: balanceColor,
-                fontSize: 'clamp(38px, 10vw, 50px)',
-                lineHeight: 0.95,
-                fontWeight: 850,
-                letterSpacing: '-0.055em',
-                position: 'relative',
-                cursor: 'pointer',
-                display: 'inline-block',
-                padding: '8px 12px',
-                marginLeft: '-12px',
-                borderRadius: '12px',
-                transition: 'background 180ms ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(255,255,255,0.05)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent'
-              }}
-            >
-              {formatCurrency(stats.balance, data.profile.country)}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'stretch',
-                gap: 14,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onOpenBottomSheet('transaction', 'income')
-                }}
-                style={{ cursor: 'pointer' }}
-              >
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '7px 12px',
-                    borderRadius: 999,
-                    background: theme.dashboardColors.cyanSoft,
-                    color: theme.dashboardColors.cyan,
-                    fontSize: 14,
-                    fontWeight: 750,
-                    transition: 'transform 180ms ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'scale(1.05)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'scale(1)'
-                  }}
-                >
-                  <span style={{ fontSize: 16, lineHeight: 1 }}>↑</span>
-                  {formatCurrency(stats.income, data.profile.country)}
-                </div>
-                <div
-                  style={{
-                    marginTop: 5,
-                    paddingLeft: 5,
-                    color: theme.dashboardColors.cyan,
-                    fontSize: 12,
-                    fontWeight: 650,
-                  }}
-                >
-                  Income
-                </div>
-              </div>
-
-              <div
-                style={{
-                  width: 1,
-                  minHeight: 32,
-                  background: 'rgba(157,174,196,0.24)',
-                  alignSelf: 'center',
-                }}
-              />
-
-              <div
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onOpenBottomSheet('transaction', 'expense')
-                }}
-                style={{ cursor: 'pointer' }}
-              >
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '7px 12px',
-                    borderRadius: 999,
-                    background: theme.dashboardColors.pinkSoft,
-                    color: theme.dashboardColors.pink,
-                    fontSize: 14,
-                    fontWeight: 750,
-                    transition: 'transform 180ms ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'scale(1.05)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'scale(1)'
-                  }}
-                >
-                  <span style={{ fontSize: 16, lineHeight: 1 }}>↓</span>
-                  {formatCurrency(stats.expenses, data.profile.country)}
-                </div>
-                <div
-                  style={{
-                    marginTop: 5,
-                    paddingLeft: 5,
-                    color: theme.dashboardColors.pink,
-                    fontSize: 12,
-                    fontWeight: 650,
-                  }}
-                >
-                  Expense
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Third card - Bank Two */}
-          <div 
-            className="payment-card-bank2"
-            {...bindCard('bank2')}
-            style={{ order: cardRank['bank2'], 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '18px 20px',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            position: 'relative',
-            overflow: 'hidden',
-            isolation: 'isolate',
-            background: `
-              radial-gradient(
-                circle at 0% 0%,
-                rgba(0, 229, 204, 0.28) 0%,
-                rgba(0, 229, 204, 0.10) 45%,
-                transparent 75%
-              ),
-              radial-gradient(
-                ellipse at 0% 100%,
-                rgba(0, 0, 0, 0.8) 0%,
-                rgba(0, 0, 0, 0.6) 30%,
-                transparent 60%
-              ),
-              linear-gradient(
-                180deg,
-                transparent 0%,
-                transparent 70%,
-                rgba(0, 0, 0, 0.5) 85%,
-                rgba(0, 0, 0, 1) 100%
-              ),
-              linear-gradient(
-                180deg,
-                rgba(12, 42, 44, 0.98) 0%,
-                rgba(9, 20, 25, 0.98) 50%,
-                rgba(5, 12, 15, 0.98) 75%,
-                rgba(0, 0, 0, 1) 100%
-              )
-            `
-          }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                position: 'relative',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  background: 'rgba(0,229,204,0.12)',
-                }}>
-                  <img 
-                    src="/cash-svgrepo-com.svg" 
-                    alt="Bank Two" 
-                    width="20" 
-                    height="20"
-                    style={{ 
-                      display: 'block',
-                      filter: 'brightness(0) saturate(100%) invert(73%) sepia(65%) saturate(2613%) hue-rotate(129deg) brightness(97%) contrast(101%)'
-                    }}
-                  />
-                </div>
-
-                <h3
-                  style={{
-                    margin: 0,
-                    color: '#00E5CC',
-                    fontSize: 17,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Bank Two
-                </h3>
-              </div>
-            </div>
-            
-            <div 
-              onClick={(e) => {
-                e.stopPropagation()
-                if (!data.settings?.isBank2Enabled) {
-                  handleBank2Click()
-                }
-              }}
-              style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flex: 1,
-              cursor: !data.settings?.isBank2Enabled ? 'pointer' : 'default',
-              padding: '12px'
-            }}>
-              {!data.settings?.isBank2Enabled ? (
-                <div style={{
-                  border: `2px dashed ${theme.colors.accentPurple}`,
-                  borderRadius: '12px',
-                  padding: '24px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  width: '100%',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(185, 178, 255, 0.05)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'transparent'
-                }}>
-                  <div style={{
-                    fontSize: '28px',
-                    color: theme.colors.accentPurple,
-                    lineHeight: 1
-                  }}>+</div>
-                  <div style={{
-                    color: theme.colors.accentPurple,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    textAlign: 'center'
-                  }}>
-                    Click to add Bank Two
-                  </div>
-                </div>
-              ) : (
-                <div style={{ width: '100%' }}>
-                  <div
-                    onClick={handleBank2BalanceClick}
-                    style={{
-                      marginTop: 16,
-                      marginBottom: 14,
-                      color: bank2Stats.balance >= 0 ? theme.dashboardColors.cyan : theme.dashboardColors.pink,
-                      fontSize: 'clamp(38px, 10vw, 50px)',
-                      lineHeight: 0.95,
-                      fontWeight: 850,
-                      letterSpacing: '-0.055em',
-                      cursor: 'pointer',
-                      display: 'inline-block',
-                      padding: '8px 12px',
-                      marginLeft: '-12px',
-                      borderRadius: '12px',
-                      transition: 'background 180ms ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgba(255,255,255,0.05)'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'transparent'
-                    }}
-                  >
-                    {formatCurrency(bank2Stats.balance, data.profile.country)}
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'stretch',
-                      gap: 14,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpenBottomSheet('transaction', 'income', 'bank2')
-                      }}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '7px 12px',
-                          borderRadius: 999,
-                          background: theme.dashboardColors.cyanSoft,
-                          color: theme.dashboardColors.cyan,
-                          fontSize: 14,
-                          fontWeight: 750,
-                          transition: 'transform 180ms ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'scale(1.05)'
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = 'scale(1)'
-                        }}
-                      >
-                        <span style={{ fontSize: 16, lineHeight: 1 }}>↑</span>
-                        {formatCurrency(bank2Stats.income, data.profile.country)}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: 5,
-                          paddingLeft: 5,
-                          color: theme.dashboardColors.cyan,
-                          fontSize: 12,
-                          fontWeight: 650,
-                        }}
-                      >
-                        Income
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        width: 1,
-                        minHeight: 32,
-                        background: 'rgba(157,174,196,0.24)',
-                        alignSelf: 'center',
-                      }}
-                    />
-
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpenBottomSheet('transaction', 'expense', 'bank2')
-                      }}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '7px 12px',
-                          borderRadius: 999,
-                          background: theme.dashboardColors.pinkSoft,
-                          color: theme.dashboardColors.pink,
-                          fontSize: 14,
-                          fontWeight: 750,
-                          transition: 'transform 180ms ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'scale(1.05)'
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = 'scale(1)'
-                        }}
-                      >
-                        <span style={{ fontSize: 16, lineHeight: 1 }}>↓</span>
-                        {formatCurrency(bank2Stats.expenses, data.profile.country)}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: 5,
-                          paddingLeft: 5,
-                          color: theme.dashboardColors.pink,
-                          fontSize: 12,
-                          fontWeight: 650,
-                        }}
-                      >
-                        Expense
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          {/* Second card - Credit Card */}
-          <div 
-            className="payment-card-credit"
-            {...bindCard('credit')}
-            style={{ order: cardRank['credit'], 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '18px 20px',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            position: 'relative',
-            overflow: 'hidden',
-            isolation: 'isolate',
-            background: `
-              radial-gradient(
-                circle at 0% 0%,
-                rgba(124, 111, 255, 0.32) 0%,
-                rgba(124, 111, 255, 0.12) 45%,
-                transparent 75%
-              ),
-              radial-gradient(
-                ellipse at 0% 100%,
-                rgba(0, 0, 0, 0.8) 0%,
-                rgba(0, 0, 0, 0.6) 30%,
-                transparent 60%
-              ),
-              linear-gradient(
-                180deg,
-                transparent 0%,
-                transparent 70%,
-                rgba(0, 0, 0, 0.5) 85%,
-                rgba(0, 0, 0, 1) 100%
-              ),
-              linear-gradient(
-                180deg,
-                rgba(30, 24, 55, 0.98) 0%,
-                rgba(13, 15, 28, 0.98) 50%,
-                rgba(6, 8, 14, 0.98) 75%,
-                rgba(0, 0, 0, 1) 100%
-              )
-            `
-          }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                position: 'relative',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  background: 'rgba(124,111,255,0.12)',
-                }}>
-                  <img 
-                    src="/credit-card-svgrepo-com.svg" 
-                    alt="Credit Card" 
-                    width="20" 
-                    height="20"
-                    style={{ 
-                      display: 'block',
-                      filter: 'brightness(0) saturate(100%) invert(51%) sepia(67%) saturate(2792%) hue-rotate(229deg) brightness(101%) contrast(101%)'
-                    }}
-                  />
-                </div>
-
-                <h3
-                  style={{
-                    margin: 0,
-                    color: '#7C6FFF',
-                    fontSize: 17,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Credit Card
-                </h3>
-              </div>
-            </div>
-            
-            <div 
-              style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flex: 1,
-              padding: '12px',
-              opacity: 0.6,
-              pointerEvents: 'none'
-            }}>
-              <div style={{
-                border: `2px dashed rgba(124, 111, 255, 0.3)`,
-                borderRadius: '12px',
-                padding: '24px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                width: '100%'
-              }}>
-                <div style={{
-                  fontSize: '32px',
-                  lineHeight: 1,
-                  marginBottom: '4px'
-                }}>🚧</div>
-                <div style={{
-                  color: theme.colors.accentPurple,
-                  fontSize: 16,
-                  fontWeight: 600,
-                  textAlign: 'center'
-                }}>
-                  Coming Soon
-                </div>
-                <div style={{
-                  color: theme.colors.textSecondary,
-                  fontSize: 12,
-                  textAlign: 'center'
-                }}>
-                  Credit card tracking
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Third card - Cash */}
-          <div 
-            className="payment-card-cash"
-            {...bindCard('cash')}
-            style={{ order: cardRank['cash'], 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '18px 20px',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            position: 'relative',
-            overflow: 'hidden',
-            isolation: 'isolate',
-            background: `
-              radial-gradient(
-                circle at 0% 0%,
-                rgba(0, 229, 204, 0.28) 0%,
-                rgba(0, 229, 204, 0.10) 45%,
-                transparent 75%
-              ),
-              radial-gradient(
-                ellipse at 0% 100%,
-                rgba(0, 0, 0, 0.8) 0%,
-                rgba(0, 0, 0, 0.6) 30%,
-                transparent 60%
-              ),
-              linear-gradient(
-                180deg,
-                transparent 0%,
-                transparent 70%,
-                rgba(0, 0, 0, 0.5) 85%,
-                rgba(0, 0, 0, 1) 100%
-              ),
-              linear-gradient(
-                180deg,
-                rgba(12, 42, 44, 0.98) 0%,
-                rgba(9, 20, 25, 0.98) 50%,
-                rgba(5, 12, 15, 0.98) 75%,
-                rgba(0, 0, 0, 1) 100%
-              )
-            `
-          }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                position: 'relative',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  background: 'rgba(0,229,204,0.12)',
-                }}>
-                  <img 
-                    src="/cash-svgrepo-com.svg" 
-                    alt="Cash" 
-                    width="20" 
-                    height="20"
-                    style={{ 
-                      display: 'block',
-                      filter: 'brightness(0) saturate(100%) invert(73%) sepia(65%) saturate(2613%) hue-rotate(129deg) brightness(97%) contrast(101%)'
-                    }}
-                  />
-                </div>
-
-                <h3
-                  style={{
-                    margin: 0,
-                    color: '#00E5CC',
-                    fontSize: 17,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Cash
-                </h3>
-              </div>
-            </div>
-            
-            <div 
-              onClick={(e) => {
-                e.stopPropagation()
-                if (!data.settings?.isCashEnabled) {
-                  handleCashClick()
-                }
-              }}
-              style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flex: 1,
-              cursor: !data.settings?.isCashEnabled ? 'pointer' : 'default',
-              padding: '12px'
-            }}>
-              {!data.settings?.isCashEnabled ? (
-                <div style={{
-                  border: `2px dashed ${theme.colors.accentPurple}`,
-                  borderRadius: '12px',
-                  padding: '24px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  width: '100%',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(185, 178, 255, 0.05)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'transparent'
-                }}>
-                  <div style={{
-                    fontSize: '28px',
-                    color: theme.colors.accentPurple,
-                    lineHeight: 1
-                  }}>+</div>
-                  <div style={{
-                    color: theme.colors.accentPurple,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    textAlign: 'center'
-                  }}>
-                    Click to add Cash
-                  </div>
-                </div>
-              ) : (
-                <div style={{ width: '100%' }}>
-                  <div
-                    onClick={handleCashBalanceClick}
-                    style={{
-                      marginTop: 16,
-                      marginBottom: 14,
-                      color: cashStats.balance >= 0 ? theme.dashboardColors.cyan : theme.dashboardColors.pink,
-                      fontSize: 'clamp(38px, 10vw, 50px)',
-                      lineHeight: 0.95,
-                      fontWeight: 850,
-                      letterSpacing: '-0.055em',
-                      cursor: 'pointer',
-                      display: 'inline-block',
-                      padding: '8px 12px',
-                      marginLeft: '-12px',
-                      borderRadius: '12px',
-                      transition: 'background 180ms ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgba(255,255,255,0.05)'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'transparent'
-                    }}
-                  >
-                    {formatCurrency(cashStats.balance, data.profile.country)}
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'stretch',
-                      gap: 14,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpenBottomSheet('transaction', 'income', 'cash')
-                      }}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '7px 12px',
-                          borderRadius: 999,
-                          background: theme.dashboardColors.cyanSoft,
-                          color: theme.dashboardColors.cyan,
-                          fontSize: 14,
-                          fontWeight: 750,
-                          transition: 'transform 180ms ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'scale(1.05)'
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = 'scale(1)'
-                        }}
-                      >
-                        <span style={{ fontSize: 16, lineHeight: 1 }}>↑</span>
-                        {formatCurrency(cashStats.income, data.profile.country)}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: 5,
-                          paddingLeft: 5,
-                          color: theme.dashboardColors.cyan,
-                          fontSize: 12,
-                          fontWeight: 650,
-                        }}
-                      >
-                        Income
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        width: 1,
-                        minHeight: 32,
-                        background: 'rgba(157,174,196,0.24)',
-                        alignSelf: 'center',
-                      }}
-                    />
-
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpenBottomSheet('transaction', 'expense', 'cash')
-                      }}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '7px 12px',
-                          borderRadius: 999,
-                          background: theme.dashboardColors.pinkSoft,
-                          color: theme.dashboardColors.pink,
-                          fontSize: 14,
-                          fontWeight: 750,
-                          transition: 'transform 180ms ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'scale(1.05)'
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = 'scale(1)'
-                        }}
-                      >
-                        <span style={{ fontSize: 16, lineHeight: 1 }}>↓</span>
-                        {formatCurrency(cashStats.expenses, data.profile.country)}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: 5,
-                          paddingLeft: 5,
-                          color: theme.dashboardColors.pink,
-                          fontSize: 12,
-                          fontWeight: 650,
-                        }}
-                      >
-                        Expense
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+      {/* Greeting, date and the period switch */}
+      <section style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{getTodayDate()}</p>
+          <h2 style={{ margin: '2px 0 0', fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.25, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {greeting.name ? `${greeting.greeting}, ${String(greeting.name).trim().split(/\s+/)[0]}` : greeting.greeting}
+          </h2>
         </div>
-
-        {dragActive && (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(2, 5, 10, 0.55)', backdropFilter: 'blur(14px) saturate(120%)', WebkitBackdropFilter: 'blur(14px) saturate(120%)' }} />
-        )}
-        {/* Dot navigation */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '12px 0 16px',
-          position: 'relative',
-          zIndex: 10,
-          background: 'rgba(0, 0, 0, 1)'
-        }}>
-          {[0, 1, 2, 3].map(index => {
-            const dotColor = index === 0 
-              ? '#5B9EFF'
-              : index === 1
-              ? '#7C6FFF'
-              : '#00E5CC'
-            
+        <div role="group" aria-label="Period" style={{ display: 'flex', padding: 3, background: 'var(--surface-3)', borderRadius: 12, flexShrink: 0 }}>
+          {[
+            { label: 'Month', value: false },
+            { label: 'Year', value: true },
+          ].map(option => {
+            const selected = isYearly === option.value
             return (
-              <div
-                key={index}
-                onClick={() => scrollToPayments(index)}
+              <button
+                key={option.label}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setIsYearly(option.value)}
                 style={{
-                  width: currentPaymentsIndex === index ? '7px' : '6px',
-                  height: currentPaymentsIndex === index ? '7px' : '6px',
-                  borderRadius: '50%',
-                  background: currentPaymentsIndex === index ? dotColor : 'rgba(255, 255, 255, 0.3)',
+                  minWidth: 56,
+                  height: 32,
+                  padding: '0 10px',
+                  border: 'none',
+                  borderRadius: 9,
+                  background: selected ? 'var(--surface)' : 'transparent',
+                  color: selected ? 'var(--ink)' : 'var(--muted)',
+                  boxShadow: selected ? 'var(--shadow-1)' : 'none',
+                  fontSize: 13,
+                  fontWeight: 600,
                   cursor: 'pointer',
-                  transition: 'all 0.3s ease',
-                  opacity: currentPaymentsIndex === index ? 1 : 0.6
+                  transition: 'background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out)',
                 }}
-              />
+              >
+                {option.label}
+              </button>
             )
           })}
         </div>
-      </div>
+      </section>
 
-      {/* Monthly/Yearly Toggle */}
-      <div style={{
-        marginTop: 16,
-        display: 'flex',
-        justifyContent: 'center',
-        position: 'relative',
-        zIndex: 1
-      }}>
-        <div style={{
-          display: 'inline-flex',
-          background: theme.colors.bgCard,
-          borderRadius: '20px',
-          padding: '4px',
-          border: `1px solid ${theme.colors.borderSubtle}`,
-          boxShadow: theme.shadows.card
-        }}>
-          <button
-            onClick={() => setIsYearly(false)}
-            style={{
-              padding: '6px 20px',
-              background: !isYearly ? theme.colors.accentPurple : 'transparent',
-              color: !isYearly ? theme.colors.textPrimary : theme.colors.textSecondary,
-              border: 'none',
-              borderRadius: '16px',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              fontFamily: theme.typography.fontFamily
-            }}
-          >
-            Monthly
-          </button>
-          <button
-            onClick={() => setIsYearly(true)}
-            style={{
-              padding: '6px 20px',
-              background: isYearly ? theme.colors.accentPurple : 'transparent',
-              color: isYearly ? theme.colors.textPrimary : theme.colors.textSecondary,
-              border: 'none',
-              borderRadius: '16px',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              fontFamily: theme.typography.fontFamily
-            }}
-          >
-            Yearly
-          </button>
-        </div>
-      </div>
+      {/* 1. The cards */}
+      <CardStack cards={deckCards} index={deckAt} onIndexChange={setDeckIndex} label="Your accounts" />
 
-      {/* Forecast cards */}
-      {showForecastGrid && (
-        <div
+      {/* 2. Small helpers that help you save: today's budget and the month-end projection */}
+      {showHelpers && (
+        <section
+          aria-label="Budget helpers"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            gap: 12,
-            marginTop: 16,
-            position: 'relative',
-            zIndex: 1,
+            gridTemplateColumns: isBudgetEnabled && budgetData && isPredictMonthEndEnabled && forecast ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)',
+            gap: 8,
+            marginTop: 20,
           }}
         >
-          {/* Today's Budget box */}
-          {isBudgetEnabled && (
-            <div
-              style={{
-                ...componentStyles.forecastCard,
-                display: budgetData && !budgetData.isPossible ? 'flex' : 'block',
-                alignItems: budgetData && !budgetData.isPossible ? 'center' : 'initial',
-                justifyContent: budgetData && !budgetData.isPossible ? 'center' : 'initial'
-              }}
-            >
-              <div style={{ position: 'relative', zIndex: 10, width: '100%' }}>
-                {budgetData && budgetData.isPossible && (
-                  <h3
-                    style={{
-                      margin: 0,
-                      color: theme.colors.accentPurple,
-                      fontSize: 14,
-                      fontWeight: 700,
-                      letterSpacing: '-0.02em',
-                    }}
-                  >
-                    Today's budget
-                  </h3>
-                )}
-                {budgetData ? (
-                  budgetData.dashboardCondition ? (
-                    <p style={{
-                      marginTop: 0,
-                      marginBottom: 0,
-                      fontFamily: theme.typography.fontFamily,
-                      fontSize: 13,
-                      fontWeight: 500,
-                      color: theme.dashboardColors.muted,
-                      letterSpacing: '-0.01em',
-                      lineHeight: 1.4,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      justifyContent: 'center'
-                    }}>
-                      <span style={{ color: theme.colors.accentPink, fontSize: 16, fontWeight: 700 }}>!</span>
-                      {budgetData.dashboardCondition.message}
-                    </p>
-                  ) : (
-                    <>
-                      <p style={{
-                        marginTop: 14,
-                        marginBottom: 0,
-                        fontFamily: theme.typography.fontFamily,
-                        fontSize: 26,
-                        fontWeight: 600,
-                        color: budgetData.dailyAllowance >= 0 ? 'white' : theme.dashboardColors.pink,
-                        letterSpacing: '-0.02em',
-                      }}>
-                        {budgetData.dailyAllowance < 0 ? '-' : ''}{formatCurrency(budgetData.dailyAllowance, data.profile.country)}
-                      </p>
-                      <p style={{
-                        marginTop: 8,
-                        marginBottom: 0,
-                        fontFamily: theme.typography.fontFamily,
-                        fontSize: 12,
-                        fontWeight: 500,
-                        color: theme.dashboardColors.muted,
-                        letterSpacing: '-0.01em',
-                      }}>
-                        Total Spendable: {budgetData.spendableRemaining < 0 ? '-' : ''}{formatCurrency(budgetData.spendableRemaining, data.profile.country)}
-                      </p>
-                    </>
-                  )
-                ) : (
-                  <>
-                    <h3
-                      style={{
-                        margin: 0,
-                        color: theme.colors.accentPurple,
-                        fontSize: 14,
-                        fontWeight: 700,
-                        letterSpacing: '-0.02em',
-                      }}
-                    >
-                      Today's budget
-                    </h3>
-                    <p style={{
-                      marginTop: 14,
-                      fontFamily: theme.typography.fontFamily,
-                      fontSize: 26,
-                      fontWeight: 600,
-                      color: theme.dashboardColors.muted,
-                      letterSpacing: '-0.02em',
-                    }}>
-                      Coming Soon
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Carousel box with monthly and daily forecast */}
-          {isPredictMonthEndEnabled && (
-            <div
-              style={{
-                ...componentStyles.forecastCard,
-                overflow: 'hidden',
-                padding: 0,
-                display: 'flex',
-                flexDirection: 'column'
-              }}
-            >
-              {forecast && forecast.isCountdown ? (
-                // Countdown message before day 10
-                <div style={{ 
-                  padding: '18px 20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  minHeight: '100px'
-                }}>
-                  <div style={{ textAlign: 'center', position: 'relative', zIndex: 10 }}>
-                    <h3
-                      style={{
-                        margin: 0,
-                        color: theme.colors.accentPurple,
-                        fontSize: 14,
-                        fontWeight: 700,
-                        letterSpacing: '-0.02em',
-                        marginBottom: '8px'
-                      }}
-                    >
-                      Projections
-                    </h3>
-                    <p style={{
-                      margin: 0,
-                      fontFamily: theme.typography.fontFamily,
-                      fontSize: 14,
-                      fontWeight: 500,
-                      color: theme.dashboardColors.muted,
-                      letterSpacing: '-0.01em',
-                      lineHeight: 1.4
-                    }}>
-                      Available in {forecast.daysRemaining} day{forecast.daysRemaining !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div 
-                    ref={forecastCarouselRef}
-                    onScroll={handleForecastScroll}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onTouchMove={(e) => e.stopPropagation()}
-                    onTouchEnd={(e) => e.stopPropagation()}
-                    style={{
-                      display: 'flex',
-                      overflowX: 'scroll',
-                      scrollSnapType: 'x mandatory',
-                      gap: '0px',
-                      scrollbarWidth: 'none',
-                      msOverflowStyle: 'none',
-                      WebkitOverflowScrolling: 'auto',
-                      flex: 1
-                    }}
-                  >
-                    <style>
-                      {`
-                        div::-webkit-scrollbar {
-                          display: none;
-                        }
-                      `}
-                    </style>
-                    
-                    {/* Month end projection */}
-                    <div style={{ 
-                      minWidth: '100%', 
-                      scrollSnapAlign: 'start',
-                      scrollSnapStop: 'always',
-                      padding: '18px 20px 0px',
-                      boxSizing: 'border-box'
-                    }}>
-                      <div style={{ position: 'relative', zIndex: 10 }}>
-                        <h3
-                          style={{
-                            margin: 0,
-                            color: theme.colors.accentPurple,
-                            fontSize: 14,
-                            fontWeight: 700,
-                            letterSpacing: '-0.02em',
-                          }}
-                        >
-                          Month End Projection
-                        </h3>
-                        <p style={{
-                          marginTop: 14,
-                          marginBottom: 0,
-                          fontFamily: theme.typography.fontFamily,
-                          fontSize: 26,
-                          fontWeight: 600,
-                          color: 'white',
-                          letterSpacing: '-0.02em',
-                        }}>
-                          {formatCurrency(forecast.monthEndProjection, data.profile.country)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Daily spend forecast */}
-                    <div style={{ 
-                      minWidth: '100%', 
-                      scrollSnapAlign: 'start',
-                      scrollSnapStop: 'always',
-                      padding: '18px 20px 0px',
-                      boxSizing: 'border-box'
-                    }}>
-                      <div style={{ position: 'relative', zIndex: 10 }}>
-                        <h3
-                          style={{
-                            margin: 0,
-                            color: theme.colors.accentPurple,
-                            fontSize: 14,
-                            fontWeight: 700,
-                            letterSpacing: '-0.02em',
-                          }}
-                        >
-                          Daily Spend Forecast
-                        </h3>
-                        <p style={{
-                          marginTop: 14,
-                          marginBottom: 0,
-                          fontFamily: theme.typography.fontFamily,
-                          fontSize: 26,
-                          fontWeight: 600,
-                          color: 'white',
-                          letterSpacing: '-0.02em',
-                        }}>
-                          {formatCurrency(forecast.dailySpendForecast, data.profile.country)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Dot navigation inside the second box */}
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '12px 0 16px',
-                    position: 'relative',
-                    zIndex: 10
-                  }}>
-                    {[0, 1].map(index => (
-                      <div
-                        key={index}
-                        onClick={() => scrollToForecast(index)}
-                        style={{
-                          width: currentForecastIndex === index ? '7px' : '6px',
-                          height: currentForecastIndex === index ? '7px' : '6px',
-                          borderRadius: '50%',
-                          background: currentForecastIndex === index ? theme.dashboardColors.cyan : theme.dashboardColors.border,
-                          cursor: 'pointer',
-                          transition: 'all 0.3s ease',
-                          opacity: currentForecastIndex === index ? 1 : 0.6
-                        }}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+          {isBudgetEnabled && budgetData && <TodayHelper budgetData={budgetData} country={country} onOpen={() => navigate('/budget-setup')} />}
+          {isPredictMonthEndEnabled && forecast && <MonthEndHelper forecast={forecast} currentBalance={currentBalance} country={country} onOpen={() => navigate('/insights')} />}
+        </section>
       )}
 
-      {/* Recent Transactions */}
-      <div style={{ marginTop: 28, position: 'relative', zIndex: 1 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 16,
-          }}
-        >
-          <h3
-            style={{
-              margin: 0,
-              color: theme.colors.accentPurple,
-              fontSize: 14,
-              fontWeight: 700,
-              letterSpacing: '0.15em',
-            }}
-          >
-            Recent Transactions
-          </h3>
-          <button
-            onClick={() => navigate('/payments')}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: theme.dashboardColors.cyan,
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: 0,
-            }}
-          >
+      {/* 3. Recent transactions */}
+      <section style={{ marginTop: showHelpers ? 24 : 28 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
+          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: 'var(--ink)' }}>Recent transactions</h3>
+          <button type="button" className="btn btn--ghost btn--small" onClick={() => navigate('/payments')}>
             See all
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <LuChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           {recentTransactions.length > 0 ? (
-            recentTransactions.map((transaction) => {
+            recentTransactions.map((transaction, index) => {
               const transactionDate = new Date(transaction.date)
-              
+
               // Check if this is a balance transaction
               const isBalanceUpdate = transaction.isBalanceUpdate || false
               const isMonthBalance = transaction.categoryId === 'month-balance'
@@ -1895,760 +653,351 @@ export default function Dashboard({ data, onOpenBottomSheet, updateStore }) {
               const isCashBalanceUpdate = transaction.categoryId === 'cash-balance-update'
               const isBank2Balance = transaction.categoryId === 'bank2-balance'
               const isBank2BalanceUpdate = transaction.categoryId === 'bank2-balance-update'
+              const isCreditAdjust = transaction.categoryId === 'credit-balance' || transaction.categoryId === 'credit-balance-update'
               const isManualBalanceUpdate = isBalanceUpdate && transaction.categoryId === 'balance-update'
 
               const isIncome = transaction.type === 'income'
-              
-              // Get category name from categories array
               const category = data.payments.categories.find(c => c.id === transaction.categoryId)
-              
-              // Determine payment mode (default to 'bank' for old transactions)
               const paymentMode = transaction.paymentMode || 'bank'
-              
-              // Get mode color for category name
-              const getModeColor = (mode) => {
-                switch(mode) {
-                  case 'cash': return '#00E5CC'
-                  case 'credit': return '#7C6FFF'
-                  case 'bank':
-                  default: return '#5B9EFF'
-                }
-              }
-              
-              const categoryColor = getModeColor(paymentMode)
-              
-              // Determine display name
-              let displayName
-              if (isInitialBalance) {
-                displayName = 'Initial Balance'
-              } else if (isMonthBalance) {
-                displayName = transaction.category || 'Balance'
-              } else if (isCashBalanceUpdate) {
-                displayName = 'Cash Balance Updated'
-              } else if (isCashBalance) {
-                displayName = 'Cash Balance'
-              } else if (isBank2BalanceUpdate) {
-                displayName = 'Bank 2 Balance update'
-              } else if (isBank2Balance) {
-                displayName = 'Bank 2 Balance'
-              } else if (isManualBalanceUpdate) {
-                displayName = 'Balance Updated'
-              } else {
-                displayName = category?.name || transaction.category || 'Unknown'
-              }
+              const modeLabel = displayName[paymentMode] || displayName.bank
 
-              // Color logic: initial/month/cash balance always cyan, balance updates cyan for positive/pink for negative
-              const amountColor = (isMonthBalance || isInitialBalance || isCashBalance || isBank2Balance)
-                ? theme.dashboardColors.cyan
-                : (isManualBalanceUpdate || isCashBalanceUpdate || isBank2BalanceUpdate)
-                ? (transaction.balanceChange >= 0 ? theme.dashboardColors.cyan : theme.dashboardColors.pink)
-                : (isIncome ? theme.dashboardColors.cyan : theme.dashboardColors.pink)
+              let rowName
+              if (isInitialBalance) rowName = 'Initial balance'
+              else if (isMonthBalance) rowName = transaction.category || 'Balance'
+              else if (isCashBalanceUpdate) rowName = 'Cash balance updated'
+              else if (isCashBalance) rowName = 'Cash balance'
+              else if (isBank2BalanceUpdate) rowName = `${displayName.bank2} balance updated`
+              else if (isBank2Balance) rowName = `${displayName.bank2} balance`
+              else if (isCreditAdjust) rowName = transaction.isCarryForward ? transaction.category : 'Card balance updated'
+              else if (isManualBalanceUpdate) rowName = 'Balance updated'
+              else if (paymentMode === 'credit' && isIncome) rowName = 'Card payment'
+              else rowName = category?.name || transaction.category || 'Unknown'
 
-              // Prefix logic: initial/month/cash balance = +, manual balance/cash balance update = +/-, income/expense = +/-
-              const amountPrefix = (isMonthBalance || isInitialBalance || isCashBalance || isBank2Balance)
-                ? '+'
-                : (isManualBalanceUpdate || isCashBalanceUpdate || isBank2BalanceUpdate)
-                ? ((transaction.balanceChange >= 0) ? '+' : '-')
-                : (isIncome ? '+' : '-')
-              
+              // Colour: balance rows are positive, balance updates follow their direction, card balance rows are what is owed
+              const isPositive = (isMonthBalance || isInitialBalance || isCashBalance || isBank2Balance)
+                ? true
+                : (isManualBalanceUpdate || isCashBalanceUpdate || isBank2BalanceUpdate || isCreditAdjust)
+                ? transaction.balanceChange >= 0
+                : isIncome
+
               const amountToShow = (isBalanceUpdate || isMonthBalance || isInitialBalance || isCashBalance || isCashBalanceUpdate || isBank2Balance)
                 ? Math.abs(transaction.balanceChange || transaction.amount)
                 : transaction.amount
-              
+
+              const dateText = isNaN(transactionDate.getTime())
+                ? ''
+                : transactionDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+              const tone = theme.accountCards[paymentMode] || theme.accountCards.bank
+
               return (
                 <div
                   key={transaction.id}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px 16px',
-                    background: theme.dashboardColors.card,
-                    border: `1px solid ${theme.dashboardColors.border}`,
-                    borderLeft: `4px solid ${categoryColor}`,
-                    borderRadius: 14,
-                    boxShadow: theme.dashboardShadows.card,
+                    gap: theme.spacing.md,
+                    padding: `12px ${theme.spacing.lg}`,
+                    borderTop: index === 0 ? 'none' : '1px solid var(--rule)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div
-                      style={{
-                        color: theme.dashboardColors.muted,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        minWidth: 40,
-                      }}
-                    >
-                      {String(transactionDate.getDate()).padStart(2, '0')}/{String(transactionDate.getMonth() + 1).padStart(2, '0')}
-                    </div>
-                    <div
-                      style={{
-                        color: theme.dashboardColors.white,
-                        fontSize: 15,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {displayName}
-                    </div>
-                  </div>
-                  <div
+                  <span
+                    aria-hidden="true"
                     style={{
-                      color: amountColor,
-                      fontSize: 17,
-                      fontWeight: 700,
-                      letterSpacing: '-0.02em',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      background: transaction.isBalanceUpdate ? 'var(--surface-3)' : `color-mix(in srgb, ${categoryHue(rowName)} 14%, var(--surface))`,
+                      color: transaction.isBalanceUpdate ? 'var(--ink-2)' : categoryHue(rowName),
+                      fontSize: 15,
+                      fontWeight: 600,
+                      position: 'relative',
                     }}
                   >
-                    {amountPrefix}{formatCurrency(amountToShow, data.profile.country)}
+                    {String(rowName).trim().charAt(0).toUpperCase()}
+                    {/* Which account: a small swatch of that card */}
+                    <span style={{ position: 'absolute', right: -2, bottom: -2, width: 14, height: 10, borderRadius: 3, background: `linear-gradient(150deg, ${tone.from}, ${tone.to})`, boxShadow: '0 0 0 2px var(--surface)' }} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ color: 'var(--ink)', fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {rowName}
+                    </div>
+                    <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {dateText ? `${dateText}, ${modeLabel}` : modeLabel}
+                    </div>
                   </div>
+                  <Money
+                    value={isPositive ? amountToShow : -amountToShow}
+                    country={country}
+                    tone={isPositive ? 'income' : 'neutral'}
+                    sign
+                    size={15}
+                    style={{ flexShrink: 0, fontWeight: 600 }}
+                  />
                 </div>
               )
             })
           ) : (
-            <div
-              style={{
-                textAlign: 'center',
-                padding: '32px 16px',
-                color: theme.dashboardColors.muted,
-                fontSize: 14,
-              }}
-            >
-              No transactions yet
-            </div>
+            <EmptyState icon={LuReceipt} title="No transactions yet" body="Use the add button to log your first income or expense." />
           )}
+        </div>
+      </section>
+
+      <AddTransactionButton onClick={onOpenBottomSheet} />
+
+      {/* Balance edit sheets */}
+      {balanceEditOpen && (
+        <BalanceSheet
+          title={`Edit ${displayName.bank}`}
+          amountLabel="Balance"
+          name={editedName}
+          onName={setEditedName}
+          namePlaceholder="For example, HDFC Bank"
+          country={country}
+          amount={editedBalance}
+          onAmount={setEditedBalance}
+          date={balanceDate}
+          onDate={setBalanceDate}
+          note={balanceNote}
+          onNote={setBalanceNote}
+          notePlaceholder="e.g. Cash deposit"
+          onClose={() => setBalanceEditOpen(false)}
+          onSave={async () => {
+            saveName('bank', editedName)
+            await handleBalanceSave()
+          }}
+        />
+      )}
+
+      {bank2BalanceEditOpen && (
+        <BalanceSheet
+          title={`Edit ${displayName.bank2}`}
+          amountLabel="Balance"
+          name={editedName}
+          onName={setEditedName}
+          namePlaceholder="For example, ICICI Bank"
+          country={country}
+          amount={editedBank2Balance}
+          onAmount={setEditedBank2Balance}
+          date={bank2BalanceDate}
+          onDate={setBank2BalanceDate}
+          note={bank2BalanceNote}
+          onNote={setBank2BalanceNote}
+          notePlaceholder="e.g. Bank two withdrawal"
+          onClose={() => setBank2BalanceEditOpen(false)}
+          onSave={async () => {
+            saveName('bank2', editedName)
+            await handleBank2BalanceSave()
+          }}
+        />
+      )}
+
+      {cashBalanceEditOpen && (
+        <BalanceSheet
+          title="Edit cash"
+          amountLabel="Cash in hand"
+          country={country}
+          amount={editedCashBalance}
+          onAmount={setEditedCashBalance}
+          date={cashBalanceDate}
+          onDate={setCashBalanceDate}
+          note={cashBalanceNote}
+          onNote={setCashBalanceNote}
+          notePlaceholder="e.g. Cash withdrawal"
+          onClose={() => setCashBalanceEditOpen(false)}
+          onSave={handleCashBalanceSave}
+        />
+      )}
+
+      {/* Adding a card */}
+      {addChooserOpen && <AddCardChooser options={addable} onPick={handleAddPick} onClose={() => setAddChooserOpen(false)} />}
+      {newAccountKind && <NewAccountSheet kind={newAccountKind} country={country} onSave={handleNewAccountSave} onClose={() => setNewAccountKind(null)} />}
+      {creditSheet && (
+        <CreditCardSheet
+          mode={creditSheet}
+          country={country}
+          initial={
+            creditSheet === 'edit'
+              ? { name: displayName.credit, outstanding: Math.max(0, Math.round(outstanding * 100) / 100), billingDay: creditInfo.billingDay, dueDay: creditInfo.dueDay }
+              : {}
+          }
+          onSave={creditSheet === 'add' ? handleCreditAdd : handleCreditEdit}
+          onClose={() => setCreditSheet(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Local building blocks
+// ---------------------------------------------------------------------------
+
+const minus = (value) => (value < 0 ? '−' : '')
+
+/** A steady colour per category name, from the chart colours (matches the Payments list) */
+function categoryHue(name) {
+  let h = 0
+  for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return `var(--cat-${(h % 6) + 1})`
+}
+
+/** Settings after a card is added: switched on, named, and placed after the cards added before it */
+function withAddedCard(settings, key, name) {
+  const flag = { bank2: 'isBank2Enabled', cash: 'isCashEnabled', credit: 'isCreditEnabled' }[key]
+  const enabled = { bank: true, bank2: !!settings?.isBank2Enabled, credit: !!settings?.isCreditEnabled, cash: !!settings?.isCashEnabled }
+  const current = orderedCardKeys(settings?.cardOrder, enabled)
+  const shown = current.filter(k => enabled[k] && k !== key)
+  const rest = current.filter(k => !enabled[k] && k !== key)
+  const trimmed = String(name || '').trim()
+  return {
+    ...settings,
+    [flag]: true,
+    cardOrder: [...shown, key, ...rest],
+    accountNames: trimmed ? { ...(settings?.accountNames || {}), [key]: trimmed } : settings?.accountNames,
+  }
+}
+
+/** A small tile: what is left to spend today */
+function TodayHelper({ budgetData, country, onOpen }) {
+  const condition = budgetData.dashboardCondition
+  const allowance = budgetData.dailyAllowance
+  const spent = budgetData.todaySpending || 0
+  const daily = budgetData.fixedDailyBudget || 0
+  const ratio = daily > 0 ? Math.min(1, spent / daily) : spent > 0 ? 1 : 0
+  const over = allowance < 0 || (daily > 0 && spent > daily)
+  const bar = over ? 'var(--expense)' : ratio >= 0.8 ? 'var(--warn)' : 'var(--accent)'
+
+  return (
+    <HelperTile icon={LuTarget} label="Left today" onClick={onOpen} ariaLabel="Today's budget. Open budget settings">
+      {condition ? (
+        <div style={{ fontSize: 12, color: 'var(--ink-2)', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+          {condition.message}
+        </div>
+      ) : (
+        <>
+          <div className="money" style={{ fontSize: 18, fontWeight: 600, color: over ? 'var(--expense)' : 'var(--ink)' }}>
+            {minus(allowance)}
+            {formatCurrency(allowance, country)}
+          </div>
+          <div aria-hidden="true" style={{ height: 4, borderRadius: 2, background: 'var(--surface-3)', marginTop: 8, overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: '100%', transform: `scaleX(${ratio})`, transformOrigin: 'left', background: bar, borderRadius: 2 }} />
+          </div>
+        </>
+      )}
+    </HelperTile>
+  )
+}
+
+/** A small tile: where the balance is heading by the end of the month */
+function MonthEndHelper({ forecast, currentBalance, country, onOpen }) {
+  if (forecast.isCountdown) {
+    return (
+      <HelperTile icon={LuClock} label="Month end" onClick={onOpen} ariaLabel="Month-end projection. Open insights">
+        <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>In {forecast.daysRemaining} day{forecast.daysRemaining !== 1 ? 's' : ''}</div>
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Needs a few days of spending</div>
+      </HelperTile>
+    )
+  }
+  const projection = forecast.monthEndProjection
+  const delta = projection - (currentBalance || 0)
+  const flat = Math.abs(delta) < 1
+  return (
+    <HelperTile icon={delta < 0 ? LuTrendingDown : LuTrendingUp} label="Month end" onClick={onOpen} ariaLabel="Month-end projection. Open insights">
+      <div className="money" style={{ fontSize: 18, fontWeight: 600, color: projection < 0 ? 'var(--expense)' : 'var(--ink)' }}>
+        {minus(projection)}
+        {formatCurrency(projection, country)}
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {flat ? 'Steady so far' : `${delta < 0 ? '−' : '+'}${formatCurrency(Math.abs(delta), country)} from now`}
+      </div>
+    </HelperTile>
+  )
+}
+
+function HelperTile({ icon: Icon, label, onClick, ariaLabel, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      style={{
+        display: 'block',
+        width: '100%',
+        minWidth: 0,
+        padding: '12px 14px',
+        border: 'none',
+        borderRadius: 16,
+        background: 'var(--surface)',
+        boxShadow: 'var(--shadow-1)',
+        textAlign: 'left',
+        cursor: 'pointer',
+        color: 'var(--ink)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, fontSize: 12, color: 'var(--muted)', fontWeight: 500 }}>
+        <Icon size={14} aria-hidden="true" />
+        {label}
+      </div>
+      {children}
+    </button>
+  )
+}
+
+/** A bottom sheet with an optional name, a large amount field, date and note */
+function BalanceSheet({ title, amountLabel, name, onName, namePlaceholder, country, amount, onAmount, date, onDate, note, onNote, notePlaceholder, onClose, onSave }) {
+  const valid = amount !== '' && !isNaN(parseFloat(amount))
+  const symbol = formatCurrency(0, country).replace(/0$/, '')
+  const field = { width: '100%', boxSizing: 'border-box', minHeight: 48, padding: `0 ${theme.spacing.md}`, fontSize: 16 }
+
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {onName && (
+        <Field label="Name" htmlFor="balance-name">
+          <input id="balance-name" type="text" value={name} onChange={(e) => onName(e.target.value)} placeholder={namePlaceholder} maxLength={40} style={field} />
+        </Field>
+      )}
+
+      <Field label={amountLabel} htmlFor="balance-amount">
+        <div style={{ position: 'relative' }}>
+          <span aria-hidden="true" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', fontSize: 24, fontWeight: 600, color: 'var(--muted)' }}>
+            {symbol}
+          </span>
+          <input
+            id="balance-amount"
+            className="money"
+            type="number"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => onAmount(e.target.value)}
+            autoFocus={!onName}
+            placeholder="0"
+            style={{ width: '100%', boxSizing: 'border-box', minHeight: 64, padding: `0 ${theme.spacing.lg} 0 44px`, fontSize: 30, fontWeight: 600, background: 'var(--surface-2)' }}
+          />
+        </div>
+      </Field>
+
+      <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Field label="Date" htmlFor="balance-date">
+            <input id="balance-date" type="date" value={date} onChange={(e) => onDate(e.target.value)} style={field} />
+          </Field>
+        </div>
+        <div style={{ flex: 1.4, minWidth: 0 }}>
+          <Field label="Note (optional)" htmlFor="balance-note">
+            <input id="balance-note" type="text" value={note} onChange={(e) => onNote(e.target.value)} placeholder={notePlaceholder} style={field} />
+          </Field>
         </div>
       </div>
 
-      {/* Floating add button is intentionally kept outside the cards. */}
-      <AddTransactionButton onClick={onOpenBottomSheet} />
-
-      {/* Balance Edit Modal */}
-      {balanceEditOpen && (
-        <>
-          <div
-            onClick={() => setBalanceEditOpen(false)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.7)',
-              zIndex: 300
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: `${theme.borderRadius.xl} ${theme.borderRadius.xl} 0 0`,
-            padding: theme.spacing.xl,
-            zIndex: 301,
-            maxWidth: theme.layout.maxWidth,
-            margin: '0 auto',
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            borderBottom: 'none'
-          }}>
-            <div style={{
-              width: '40px',
-              height: '4px',
-              background: theme.colors.borderMedium,
-              borderRadius: '2px',
-              margin: `0 auto ${theme.spacing.xl}`
-            }} />
-            
-            <h3 style={{
-              fontSize: theme.typography.h3,
-              fontWeight: theme.typography.bold,
-              color: theme.colors.textPrimary,
-              margin: `0 0 ${theme.spacing.xl} 0`,
-              textAlign: 'center'
-            }}>
-              Edit Balance
-            </h3>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                New Balance
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={editedBalance}
-                onChange={e => setEditedBalance(e.target.value)}
-                autoFocus
-                placeholder="0"
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  paddingLeft: '32px',
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-              <span style={{
-                position: 'relative',
-                top: '-38px',
-                left: '12px',
-                color: theme.colors.textSecondary
-              }}>₹</span>
-            </div>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                Date
-              </label>
-              <input
-                type="date"
-                value={balanceDate}
-                onChange={e => setBalanceDate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                Note (optional)
-              </label>
-              <input
-                type="text"
-                value={balanceNote}
-                onChange={e => setBalanceNote(e.target.value)}
-                placeholder="e.g. Cash deposit"
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: theme.spacing.sm }}>
-              <button
-                onClick={() => setBalanceEditOpen(false)}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.lg,
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBalanceSave}
-                disabled={editedBalance === '' || isNaN(parseFloat(editedBalance))}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.lg,
-                  background: (editedBalance !== '' && !isNaN(parseFloat(editedBalance))) ? theme.colors.accentPurple : theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  border: 'none',
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: (editedBalance !== '' && !isNaN(parseFloat(editedBalance))) ? 'pointer' : 'not-allowed',
-                  opacity: (editedBalance !== '' && !isNaN(parseFloat(editedBalance))) ? 1 : 0.5
-                }}
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Bank Two Modal */}
-      <Cash label="Bank Two"
-        isOpen={bank2ModalOpen}
-        onClose={handleBank2Close}
-        onSave={handleBank2Save}
-        country={data.profile.country}
-      />
-
-      {/* Bank Two Balance Edit Modal */}
-      {bank2BalanceEditOpen && (
-        <>
-          <div
-            onClick={() => setBank2BalanceEditOpen(false)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.7)',
-              zIndex: 300
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: `${theme.borderRadius.xl} ${theme.borderRadius.xl} 0 0`,
-            padding: theme.spacing.xl,
-            zIndex: 301,
-            maxWidth: theme.layout.maxWidth,
-            margin: '0 auto',
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            borderBottom: 'none'
-          }}>
-            <div style={{
-              width: '40px',
-              height: '4px',
-              background: theme.colors.borderMedium,
-              borderRadius: '2px',
-              margin: `0 auto ${theme.spacing.xl}`
-            }} />
-            
-            <h3 style={{
-              fontSize: theme.typography.h3,
-              fontWeight: theme.typography.bold,
-              color: theme.colors.textPrimary,
-              margin: `0 0 ${theme.spacing.xl} 0`,
-              textAlign: 'center'
-            }}>
-              Edit Bank Two Balance
-            </h3>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                New Bank Two Balance
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={editedBank2Balance}
-                onChange={e => setEditedBank2Balance(e.target.value)}
-                autoFocus
-                placeholder="0"
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  paddingLeft: '32px',
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-              <span style={{
-                position: 'relative',
-                top: '-38px',
-                left: '12px',
-                color: theme.colors.textSecondary
-              }}>₹</span>
-            </div>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                Date
-              </label>
-              <input
-                type="date"
-                value={bank2BalanceDate}
-                onChange={e => setBank2BalanceDate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                Note (optional)
-              </label>
-              <input
-                type="text"
-                value={bank2BalanceNote}
-                onChange={e => setBank2BalanceNote(e.target.value)}
-                placeholder="e.g. Bank Two withdrawal"
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: theme.spacing.sm }}>
-              <button
-                onClick={() => setBank2BalanceEditOpen(false)}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.lg,
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBank2BalanceSave}
-                disabled={editedBank2Balance === '' || isNaN(parseFloat(editedBank2Balance))}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.lg,
-                  background: (editedBank2Balance !== '' && !isNaN(parseFloat(editedBank2Balance))) ? theme.colors.accentPurple : theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  border: 'none',
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: (editedBank2Balance !== '' && !isNaN(parseFloat(editedBank2Balance))) ? 'pointer' : 'not-allowed',
-                  opacity: (editedBank2Balance !== '' && !isNaN(parseFloat(editedBank2Balance))) ? 1 : 0.5
-                }}
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Small responsive correction for narrow screens. */}
-      {/* Cash Modal */}
-      <Cash
-        isOpen={cashModalOpen}
-        onClose={handleCashClose}
-        onSave={handleCashSave}
-        country={data.profile.country}
-      />
-
-      {/* Cash Balance Edit Modal */}
-      {cashBalanceEditOpen && (
-        <>
-          <div
-            onClick={() => setCashBalanceEditOpen(false)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.7)',
-              zIndex: 300
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: `${theme.borderRadius.xl} ${theme.borderRadius.xl} 0 0`,
-            padding: theme.spacing.xl,
-            zIndex: 301,
-            maxWidth: theme.layout.maxWidth,
-            margin: '0 auto',
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            borderBottom: 'none'
-          }}>
-            <div style={{
-              width: '40px',
-              height: '4px',
-              background: theme.colors.borderMedium,
-              borderRadius: '2px',
-              margin: `0 auto ${theme.spacing.xl}`
-            }} />
-            
-            <h3 style={{
-              fontSize: theme.typography.h3,
-              fontWeight: theme.typography.bold,
-              color: theme.colors.textPrimary,
-              margin: `0 0 ${theme.spacing.xl} 0`,
-              textAlign: 'center'
-            }}>
-              Edit Cash Balance
-            </h3>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                New Cash Balance
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={editedCashBalance}
-                onChange={e => setEditedCashBalance(e.target.value)}
-                autoFocus
-                placeholder="0"
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  paddingLeft: '32px',
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-              <span style={{
-                position: 'relative',
-                top: '-38px',
-                left: '12px',
-                color: theme.colors.textSecondary
-              }}>₹</span>
-            </div>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                Date
-              </label>
-              <input
-                type="date"
-                value={cashBalanceDate}
-                onChange={e => setCashBalanceDate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ marginBottom: theme.spacing.lg }}>
-              <label style={{ 
-                display: 'block', 
-                marginBottom: theme.spacing.sm, 
-                fontSize: theme.typography.body, 
-                color: theme.colors.textPrimary, 
-                fontWeight: theme.typography.medium 
-              }}>
-                Note (optional)
-              </label>
-              <input
-                type="text"
-                value={cashBalanceNote}
-                onChange={e => setCashBalanceNote(e.target.value)}
-                placeholder="e.g. Cash withdrawal"
-                style={{
-                  width: '100%',
-                  padding: theme.spacing.md,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  boxSizing: 'border-box',
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: theme.spacing.sm }}>
-              <button
-                onClick={() => setCashBalanceEditOpen(false)}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.lg,
-                  background: theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  border: `1px solid ${theme.colors.borderSubtle}`,
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCashBalanceSave}
-                disabled={editedCashBalance === '' || isNaN(parseFloat(editedCashBalance))}
-                style={{
-                  flex: 1,
-                  padding: theme.spacing.lg,
-                  background: (editedCashBalance !== '' && !isNaN(parseFloat(editedCashBalance))) ? theme.colors.accentPurple : theme.colors.bgCardDark,
-                  color: theme.colors.textPrimary,
-                  border: 'none',
-                  borderRadius: theme.borderRadius.sm,
-                  fontSize: theme.typography.h5,
-                  fontWeight: theme.typography.medium,
-                  cursor: (editedCashBalance !== '' && !isNaN(parseFloat(editedCashBalance))) ? 'pointer' : 'not-allowed',
-                  opacity: (editedCashBalance !== '' && !isNaN(parseFloat(editedCashBalance))) ? 1 : 0.5
-                }}
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Small responsive correction for narrow screens. */}
-      <style>{`
-        /* Payment card glow effects */
-        .payment-card-bank::before,
-        .payment-card-credit::before,
-        .payment-card-cash::before {
-          content: '';
-          position: absolute;
-          width: 200px;
-          height: 200px;
-          top: -100px;
-          left: -70px;
-          background: radial-gradient(
-            circle,
-            var(--card-glow) 0%,
-            rgba(0, 0, 0, 0) 70%
-          );
-          filter: blur(30px);
-          opacity: 0.4;
-          pointer-events: none;
-          z-index: -1;
-        }
-.payment-card-bank2::before {
-          content: '';
-          position: absolute;
-          width: 200px;
-          height: 200px;
-          top: -100px;
-          left: -70px;
-          background: radial-gradient(
-            circle,
-            var(--card-glow) 0%,
-            rgba(0, 0, 0, 0) 70%
-          );
-          filter: blur(30px);
-          opacity: 0.4;
-          pointer-events: none;
-          z-index: -1;
-        }
-.payment-card-bank2 {
-          --card-glow: rgba(0, 229, 204, 0.5);
-        }
-        
-        .payment-card-bank {
-          --card-glow: rgba(91, 158, 255, 0.5);
-        }
-        
-        .payment-card-credit {
-          --card-glow: rgba(124, 111, 255, 0.5);
-        }
-        
-        .payment-card-cash {
-          --card-glow: rgba(0, 229, 204, 0.5);
-        }
-      
-        @media (max-width: 560px) {
-          .dashboard-forecast-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        @media (max-width: 430px) {
-          .dashboard-forecast-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-      `}</style>
-    </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing.sm, marginTop: 4 }}>
+        <SaveButton onClick={onSave} disabled={!valid} />
+        <Button variant="secondary" block onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </Sheet>
   )
 }

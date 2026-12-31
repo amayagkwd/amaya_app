@@ -113,7 +113,7 @@ export function useCardReorder({ containerRef, order, onCommit, onDragChange }) 
     container.style.touchAction = 'none'
     el.style.transition = 'transform 180ms ease, box-shadow 180ms ease'
     el.style.zIndex = '1003'
-    el.style.boxShadow = '0 0 0 2px rgba(124, 111, 255, 0.9), 0 28px 60px rgba(124, 111, 255, 0.45)'
+    el.style.boxShadow = '0 0 0 2px var(--accent), var(--shadow-3)'
     el.style.transform = 'translateY(-10px) scale(1.06)'
     if (navigator.vibrate) navigator.vibrate(12)
 
@@ -139,7 +139,7 @@ export function useCardReorder({ containerRef, order, onCommit, onDragChange }) 
       // Visible feedback while holding: the card starts to glow and tighten
       el.style.transition = `transform ${LONG_PRESS_MS}ms linear, box-shadow ${LONG_PRESS_MS}ms linear`
       el.style.transform = 'scale(0.97)'
-      el.style.boxShadow = '0 0 0 2px rgba(124, 111, 255, 0.6), 0 0 24px rgba(124, 111, 255, 0.35)'
+      el.style.boxShadow = '0 0 0 2px var(--accent)'
       press.current = {
         x: startX,
         y: e.clientY,

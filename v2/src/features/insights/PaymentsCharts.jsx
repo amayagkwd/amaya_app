@@ -1,87 +1,37 @@
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts'
+import { LuChevronLeft, LuChevronRight, LuX, LuArrowUpRight, LuChartPie } from 'react-icons/lu'
 import { formatCurrency } from '../../utils/formatCurrency'
+import { formatLargeNumber } from '../../utils/formatLargeNumber'
 import * as FinancialCalcs from '../../services/financialCalculations'
+import { EmptyState } from '../common/ui'
 import theme from '../../theme'
 
-const COLORS = ['#10b981', '#4f46e5', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#84cc16']
+const SERIES = theme.chartColors
+const NEUTRAL_BAR = 'var(--rule-strong)'
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+const axisText = { fontSize: 12, color: 'var(--muted)' }
+
+const shortDate = (dateStr) =>
+  new Date(dateStr + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 export default function PaymentsCharts({ allTransactions, categories, country, isYearly, selectedYear, selectedDate, navigate }) {
   const [selectedDay, setSelectedDay] = useState(null)
   const [selectedMonth, setSelectedMonth] = useState(null)
-  const [currentChartIndex, setCurrentChartIndex] = useState(0)
-  const [currentWeek, setCurrentWeek] = useState(0)
-  const [currentHalfYear, setCurrentHalfYear] = useState(0)
-  const [legendOpen, setLegendOpen] = useState({})
-  const carouselRef = useRef(null)
-  const weekCarouselRef = useRef(null)
-  const monthCarouselRef = useRef(null)
-  
+  const [view, setView] = useState('expense')
+
   // Disable scroll when modal is open
   useEffect(() => {
-    if (selectedDay || selectedMonth) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = 'unset'
-    }
-    
+    document.body.style.overflow = selectedDay || selectedMonth ? 'hidden' : 'unset'
     return () => {
       document.body.style.overflow = 'unset'
     }
   }, [selectedDay, selectedMonth])
-  
-  const handleCarouselScroll = () => {
-    if (carouselRef.current) {
-      const scrollLeft = carouselRef.current.scrollLeft
-      const containerWidth = carouselRef.current.offsetWidth
-      const index = Math.round(scrollLeft / containerWidth)
-      setCurrentChartIndex(index)
-      setLegendOpen({}) // Close all legends on scroll
-    }
-  }
-  
-  const handleWeekScroll = () => {
-    if (weekCarouselRef.current) {
-      const scrollLeft = weekCarouselRef.current.scrollLeft
-      const containerWidth = weekCarouselRef.current.offsetWidth
-      const index = Math.round(scrollLeft / containerWidth)
-      setCurrentWeek(index)
-    }
-  }
-  
-  const handleMonthScroll = () => {
-    if (monthCarouselRef.current) {
-      const scrollLeft = monthCarouselRef.current.scrollLeft
-      const containerWidth = monthCarouselRef.current.offsetWidth
-      const index = Math.round(scrollLeft / containerWidth)
-      setCurrentHalfYear(index)
-    }
-  }
-  
-  const scrollToChart = (index) => {
-    if (carouselRef.current) {
-      const containerWidth = carouselRef.current.offsetWidth
-      carouselRef.current.scrollTo({
-        left: index * containerWidth,
-        behavior: 'smooth'
-      })
-    }
-  }
-  
-  // Helper to compute median
-  const getMedian = (values) => {
-    const sorted = [...values].filter(v => v > 0).sort((a, b) => a - b)
-    if (sorted.length === 0) return 0
-    const mid = Math.floor(sorted.length / 2)
-    return sorted.length % 2 !== 0
-      ? sorted[mid]
-      : (sorted[mid - 1] + sorted[mid]) / 2
-  }
-  
+
   const weeklyData = useMemo(() => {
     const expenseTxns = allTransactions.filter(t => t.type === 'expense')
-    
+
     // Group by date
     const byDate = {}
     const transactionsByDate = {}
@@ -91,43 +41,35 @@ export default function PaymentsCharts({ allTransactions, categories, country, i
       if (!transactionsByDate[dateStr]) transactionsByDate[dateStr] = []
       transactionsByDate[dateStr].push(t)
     })
-    
-    // Get all dates in the month and organize by weeks
-    const dates = Object.keys(byDate).sort()
-    
-    // Determine the year and month from selected date or first transaction
-    let year, month
+
     // Always the month the user selected (not the first expense found)
-    year = selectedDate.getFullYear()
-    month = selectedDate.getMonth()
-    
-    // Get first and last day of month
+    const year = selectedDate.getFullYear()
+    const month = selectedDate.getMonth()
+
     const firstDayOfMonth = new Date(year, month, 1)
     const lastDayOfMonth = new Date(year, month + 1, 0)
-    
+
     // Create weeks with padding from previous/next months
     const weeks = []
     let currentWeekData = []
     let currentWeekIndex = 0
     const today = new Date()
     today.setHours(0, 0, 0, 0)
-    
-    // Start from the first day of the month
+
     const currentDate = new Date(firstDayOfMonth)
-    
+
     // Pad the beginning with previous month dates if first day is not Sunday
     const firstDayOfWeek = firstDayOfMonth.getDay() // 0 = Sunday
     if (firstDayOfWeek !== 0) {
-      // Add previous month dates
       const prevMonthDate = new Date(year, month, 0) // Last day of previous month
       for (let i = firstDayOfWeek - 1; i >= 0; i--) {
         const padDate = new Date(prevMonthDate)
         padDate.setDate(prevMonthDate.getDate() - i)
-        const year = padDate.getFullYear()
-        const month = String(padDate.getMonth() + 1).padStart(2, '0')
-        const day = String(padDate.getDate()).padStart(2, '0')
-        const dateStr = `${year}-${month}-${day}`
-        
+        const y = padDate.getFullYear()
+        const m = String(padDate.getMonth() + 1).padStart(2, '0')
+        const d = String(padDate.getDate()).padStart(2, '0')
+        const dateStr = `${y}-${m}-${d}`
+
         currentWeekData.push({
           date: padDate.getDate(),
           amount: byDate[dateStr] || 0,
@@ -136,38 +78,37 @@ export default function PaymentsCharts({ allTransactions, categories, country, i
         })
       }
     }
-    
+
     // Add current month dates
     while (currentDate <= lastDayOfMonth) {
-      const year = currentDate.getFullYear()
-      const month = String(currentDate.getMonth() + 1).padStart(2, '0')
-      const day = String(currentDate.getDate()).padStart(2, '0')
-      const dateStr = `${year}-${month}-${day}`
+      const y = currentDate.getFullYear()
+      const m = String(currentDate.getMonth() + 1).padStart(2, '0')
+      const d = String(currentDate.getDate()).padStart(2, '0')
+      const dateStr = `${y}-${m}-${d}`
       const dayOfWeek = currentDate.getDay() // 0 = Sunday
-      
+
       currentWeekData.push({
         date: currentDate.getDate(),
         amount: byDate[dateStr] || 0,
         dateStr: dateStr,
         isOutsideMonth: false
       })
-      
-      // Check if current date falls in this week
+
       const checkDate = new Date(currentDate)
       checkDate.setHours(0, 0, 0, 0)
       if (checkDate.getTime() === today.getTime()) {
         currentWeekIndex = weeks.length
       }
-      
+
       // End of week (Saturday)
       if (dayOfWeek === 6) {
         weeks.push([...currentWeekData])
         currentWeekData = []
       }
-      
+
       currentDate.setDate(currentDate.getDate() + 1)
     }
-    
+
     // Pad the last week with next month dates if needed
     if (currentWeekData.length > 0) {
       const nextMonthDate = new Date(year, month + 1, 1) // First day of next month
@@ -175,11 +116,11 @@ export default function PaymentsCharts({ allTransactions, categories, country, i
       for (let i = 0; i < daysToAdd; i++) {
         const padDate = new Date(nextMonthDate)
         padDate.setDate(nextMonthDate.getDate() + i)
-        const year = padDate.getFullYear()
-        const month = String(padDate.getMonth() + 1).padStart(2, '0')
-        const day = String(padDate.getDate()).padStart(2, '0')
-        const dateStr = `${year}-${month}-${day}`
-        
+        const y = padDate.getFullYear()
+        const m = String(padDate.getMonth() + 1).padStart(2, '0')
+        const d = String(padDate.getDate()).padStart(2, '0')
+        const dateStr = `${y}-${m}-${d}`
+
         currentWeekData.push({
           date: padDate.getDate(),
           amount: byDate[dateStr] || 0,
@@ -189,31 +130,30 @@ export default function PaymentsCharts({ allTransactions, categories, country, i
       }
       weeks.push([...currentWeekData])
     }
-    
+
     return { weeks, currentWeekIndex, transactionsByDate }
   }, [allTransactions, selectedDate])
-  
+
   const monthlyData = useMemo(() => {
-    if (!isYearly) return { halfYears: [], currentHalfYearIndex: 0, categoryByMonth: {} }
-    
+    if (!isYearly) return { months: [], categoryByMonth: {} }
+
     const expenseTxns = allTransactions.filter(t => t.type === 'expense')
-    
-    // Group by month
+
     const byMonth = {}
     const categoryByMonth = {}
-    
+
     expenseTxns.forEach(t => {
       const date = new Date(t.date)
       const monthIndex = date.getMonth() // 0-11
-      
+
       byMonth[monthIndex] = (byMonth[monthIndex] || 0) + t.amount
-      
+
       if (!categoryByMonth[monthIndex]) categoryByMonth[monthIndex] = {}
       const category = categories.find(c => c.id === t.categoryId)
       const isBalanceTransaction = t.note?.startsWith('Balance of ')
       const isBalanceUpdate = t.isBalanceUpdate || false
       const isMonthBalance = t.categoryId === 'month-balance'
-      
+
       let categoryName
       if (isMonthBalance) {
         categoryName = t.category || 'Balance'
@@ -224,799 +164,49 @@ export default function PaymentsCharts({ allTransactions, categories, country, i
       } else {
         categoryName = category?.name || 'Unknown'
       }
-      
+
       categoryByMonth[monthIndex][categoryName] = (categoryByMonth[monthIndex][categoryName] || 0) + t.amount
     })
-    
-    // Create two half-year arrays
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const firstHalf = []
-    const secondHalf = []
-    
-    for (let i = 0; i < 6; i++) {
-      firstHalf.push({
-        month: i,
-        monthName: monthNames[i],
-        amount: byMonth[i] || 0
-      })
-    }
-    
-    for (let i = 6; i < 12; i++) {
-      secondHalf.push({
-        month: i,
-        monthName: monthNames[i],
-        amount: byMonth[i] || 0
-      })
-    }
-    
-    // Determine current half year
-    const currentMonth = new Date().getMonth()
-    const currentYear = new Date().getFullYear()
-    const currentHalfYearIndex = (selectedYear === currentYear && currentMonth >= 6) ? 1 : 0
-    
-    return { 
-      halfYears: [firstHalf, secondHalf], 
-      currentHalfYearIndex,
-      categoryByMonth
-    }
-  }, [allTransactions, isYearly, selectedYear, categories])
-  
-  // Scroll to current week/half-year on mount
-  useEffect(() => {
-    if (isYearly && monthCarouselRef.current && monthlyData.halfYears.length > 0) {
-      const containerWidth = monthCarouselRef.current.offsetWidth
-      monthCarouselRef.current.scrollTo({
-        left: monthlyData.currentHalfYearIndex * containerWidth,
-        behavior: 'auto'
-      })
-      setCurrentHalfYear(monthlyData.currentHalfYearIndex)
-    } else if (!isYearly && weekCarouselRef.current && weeklyData.weeks.length > 0) {
-      const containerWidth = weekCarouselRef.current.offsetWidth
-      weekCarouselRef.current.scrollTo({
-        left: weeklyData.currentWeekIndex * containerWidth,
-        behavior: 'auto'
-      })
-      setCurrentWeek(weeklyData.currentWeekIndex)
-    }
-  }, [isYearly, weeklyData.currentWeekIndex, weeklyData.weeks.length, monthlyData.currentHalfYearIndex, monthlyData.halfYears.length])
-  
-  // Replace maxAmount with medianCap
-  const medianCap = useMemo(() => {
-    if (isYearly) {
-      const allAmounts = []
-      monthlyData.halfYears.forEach(halfYear => {
-        halfYear.forEach(month => allAmounts.push(month.amount))
-      })
-      const median = getMedian(allAmounts)
-      return (median || 50) * 2
-    } else {
-      const allAmounts = []
-      weeklyData.weeks.forEach(week => {
-        week.forEach(day => allAmounts.push(day.amount))
-      })
-      const median = getMedian(allAmounts)
-      return (median || 50) * 6
-    }
-  }, [isYearly, weeklyData.weeks, monthlyData.halfYears])
-  
+
+    const months = MONTH_NAMES.map((monthName, i) => ({ month: i, monthName, amount: byMonth[i] || 0 }))
+    return { months, categoryByMonth }
+  }, [allTransactions, isYearly, categories])
+
   // Use centralized calculation service for breakdowns
-  const incomeBreakdown = useMemo(() => 
+  const incomeBreakdown = useMemo(() =>
     FinancialCalcs.calculateCategoryBreakdown(allTransactions, categories, 'income'),
     [allTransactions, categories]
   )
-  
-  const expenseBreakdown = useMemo(() => 
+
+  const expenseBreakdown = useMemo(() =>
     FinancialCalcs.calculateCategoryBreakdown(allTransactions, categories, 'expense'),
     [allTransactions, categories]
   )
-  
+
   const needsVsWants = useMemo(() =>
     FinancialCalcs.calculateNeedsVsWants(allTransactions),
     [allTransactions]
   )
-  
-  return (
-    <div>
-      {isYearly ? (
-        // Monthly view for yearly selection
-        monthlyData.halfYears.length > 0 && monthlyData.halfYears.some(half => half.some(m => m.amount > 0)) && (
-          <div style={{ 
-            background: theme.colors.bgCard,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            padding: theme.spacing.lg,
-            borderRadius: theme.borderRadius.lg,
-            marginBottom: theme.spacing.xxxl,
-            position: 'relative',
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            boxShadow: theme.shadows.card
-          }}>
-            <h4 style={{ 
-              fontSize: theme.typography.h5, 
-              fontWeight: theme.typography.medium, 
-              margin: `0 0 ${theme.spacing.lg} 0`, 
-              textAlign: 'center',
-              color: theme.colors.textPrimary 
-            }}>
-              {currentHalfYear === 0 ? 'Jan - Jun' : 'Jul - Dec'}
-            </h4>
-            
-            <div 
-              ref={monthCarouselRef}
-              onScroll={handleMonthScroll}
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchMove={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              style={{
-                display: 'flex',
-                overflowX: 'scroll',
-                scrollSnapType: 'x mandatory',
-                gap: '0px',
-                scrollbarWidth: 'none',
-                msOverflowStyle: 'none',
-                WebkitOverflowScrolling: 'auto'
-              }}
-            >
-              {monthlyData.halfYears.map((halfYear, halfYearIndex) => (
-                <div 
-                  key={halfYearIndex}
-                  style={{ 
-                    minWidth: '100%', 
-                    scrollSnapAlign: 'start',
-                    scrollSnapStop: 'always',
-                    padding: '0 2px'
-                  }}
-                >
-                  <div style={{ 
-                    display: 'flex', 
-                    alignItems: 'flex-end', 
-                    justifyContent: 'space-around',
-                    height: '200px',
-                    gap: '8px',
-                    paddingBottom: '8px'
-                  }}>
-                    {halfYear.map((month, index) => {
-                      const isCapped = month.amount > medianCap
-                      const heightPixels = month.amount > 0 
-                        ? Math.min(Math.max((month.amount / medianCap) * 200, 10), 200)
-                        : 0
-                      return (
-                        <div 
-                          key={index} 
-                          style={{ 
-                            display: 'flex', 
-                            flexDirection: 'column', 
-                            alignItems: 'center',
-                            flex: 1,
-                            height: '100%',
-                            justifyContent: 'flex-end'
-                          }}
-                        >
-                          <div 
-                            onClick={() => {
-                              if (month.amount > 0) {
-                                setSelectedMonth(month)
-                              }
-                            }}
-                            style={{
-                              width: '100%',
-                              maxWidth: '40px',
-                              height: `${heightPixels}px`,
-                              background: theme.colors.accentPurple,
-                              borderRadius: '4px 4px 0 0',
-                              cursor: month.amount > 0 ? 'pointer' : 'default',
-                              transition: theme.transitions.fast,
-                              position: 'relative',
-                              display: 'flex',
-                              justifyContent: 'center',
-                              alignItems: 'flex-start'
-                            }}
-                            onMouseEnter={(e) => month.amount > 0 && (e.currentTarget.style.opacity = '0.8')}
-                            onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-                          >
-                            {isCapped && (
-                              <span style={{
-                                position: 'absolute',
-                                top: '2px',
-                                fontSize: '12px',
-                                color: '#fff'
-                              }}>
-                                ↑
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ 
-                            fontSize: theme.typography.caption, 
-                            color: theme.colors.textSecondary,
-                            marginTop: theme.spacing.sm
-                          }}>
-                            {month.monthName}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-            
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              gap: theme.spacing.sm,
-              marginTop: theme.spacing.lg
-            }}>
-              {monthlyData.halfYears.map((_, index) => (
-                <div
-                  key={index}
-                  onClick={() => {
-                    if (monthCarouselRef.current) {
-                      const containerWidth = monthCarouselRef.current.offsetWidth
-                      monthCarouselRef.current.scrollTo({
-                        left: index * containerWidth,
-                        behavior: 'smooth'
-                      })
-                    }
-                  }}
-                  style={{
-                    width: currentHalfYear === index ? '10px' : '8px',
-                    height: currentHalfYear === index ? '10px' : '8px',
-                    borderRadius: '50%',
-                    background: currentHalfYear === index ? theme.colors.accentPurple : theme.colors.borderMedium,
-                    cursor: 'pointer',
-                    transition: theme.transitions.normal,
-                    opacity: currentHalfYear === index ? 1 : 0.6
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        )
-      ) : (
-        // Weekly view for monthly selection
-        weeklyData.weeks.length > 0 && (
-          <div style={{ 
-          background: theme.colors.bgCard,
-          backdropFilter: theme.backdropFilter,
-          WebkitBackdropFilter: theme.backdropFilter,
-          padding: theme.spacing.lg,
-          borderRadius: theme.borderRadius.lg,
-          marginBottom: theme.spacing.xxxl,
-          position: 'relative',
-          border: `1px solid ${theme.colors.borderSubtle}`,
-          boxShadow: theme.shadows.card
-        }}>
-          <h4 style={{ 
-            fontSize: theme.typography.h5, 
-            fontWeight: theme.typography.medium, 
-            margin: `0 0 ${theme.spacing.lg} 0`, 
-            textAlign: 'center',
-            color: theme.colors.textPrimary 
-          }}>
-            Week {currentWeek + 1}
-          </h4>
-          
-          <div 
-            ref={weekCarouselRef}
-            onScroll={handleWeekScroll}
-            onTouchStart={(e) => e.stopPropagation()}
-            onTouchMove={(e) => e.stopPropagation()}
-            onTouchEnd={(e) => e.stopPropagation()}
-            style={{
-              display: 'flex',
-              overflowX: 'scroll',
-              scrollSnapType: 'x mandatory',
-              gap: '0px',
-              scrollbarWidth: 'none',
-              msOverflowStyle: 'none',
-              WebkitOverflowScrolling: 'auto'
-            }}
-          >
-            {weeklyData.weeks.map((week, weekIndex) => (
-              <div 
-                key={weekIndex}
-                style={{ 
-                  minWidth: '100%', 
-                  scrollSnapAlign: 'start',
-                  scrollSnapStop: 'always',
-                  padding: '0 2px'
-                }}
-              >
-                <div style={{ 
-                  display: 'flex', 
-                  alignItems: 'flex-end', 
-                  justifyContent: 'space-around',
-                  height: '200px',
-                  gap: '8px',
-                  paddingBottom: '8px'
-                }}>
-                  {week.map((day, index) => {
-                    const isCapped = day.amount > medianCap
-                    const heightPixels = day.amount > 0 
-                      ? Math.min(Math.max((day.amount / medianCap) * 200, 10), 200)
-                      : 0
-                    const barColor = day.isOutsideMonth ? 'rgba(139, 92, 246, 0.3)' : theme.colors.accentPurple
-                    const textColor = day.isOutsideMonth ? theme.colors.textMuted : theme.colors.textSecondary
-                    
-                    return (
-                      <div 
-                        key={index} 
-                        style={{ 
-                          display: 'flex', 
-                          flexDirection: 'column', 
-                          alignItems: 'center',
-                          flex: 1,
-                          height: '100%',
-                          justifyContent: 'flex-end'
-                        }}
-                      >
-                        <div 
-                          onClick={() => {
-                            if (day.amount > 0) {
-                              setSelectedDay(day)
-                            }
-                          }}
-                          style={{
-                            width: '100%',
-                            maxWidth: '40px',
-                            height: `${heightPixels}px`,
-                            background: barColor,
-                            borderRadius: '4px 4px 0 0',
-                            cursor: day.amount > 0 ? 'pointer' : 'default',
-                            transition: theme.transitions.fast,
-                            position: 'relative',
-                            display: 'flex',
-                            justifyContent: 'center',
-                            alignItems: 'flex-start'
-                          }}
-                          onMouseEnter={(e) => day.amount > 0 && (e.currentTarget.style.opacity = '0.8')}
-                          onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-                        >
-                          {isCapped && (
-                            <span style={{
-                              position: 'absolute',
-                              top: '2px',
-                              fontSize: '12px',
-                              color: '#fff'
-                            }}>
-                              ↑
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ 
-                          fontSize: theme.typography.caption, 
-                          color: textColor,
-                          marginTop: theme.spacing.sm
-                        }}>
-                          {day.date}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-          
-          <div style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: theme.spacing.sm,
-            marginTop: theme.spacing.lg
-          }}>
-            {weeklyData.weeks.map((_, index) => (
-              <div
-                key={index}
-                onClick={() => {
-                  if (weekCarouselRef.current) {
-                    const containerWidth = weekCarouselRef.current.offsetWidth
-                    weekCarouselRef.current.scrollTo({
-                      left: index * containerWidth,
-                      behavior: 'smooth'
-                    })
-                  }
-                }}
-                style={{
-                  width: currentWeek === index ? '10px' : '8px',
-                  height: currentWeek === index ? '10px' : '8px',
-                  borderRadius: '50%',
-                  background: currentWeek === index ? theme.colors.accentPurple : theme.colors.borderMedium,
-                  cursor: 'pointer',
-                  transition: theme.transitions.normal,
-                  opacity: currentWeek === index ? 1 : 0.6
-                }}
-              />
-            ))}
-          </div>
-        </div>
-        )
-      )}
-      
-      {selectedDay && selectedDay.amount > 0 && createPortal(
-        <>
-          <div
-            onClick={() => setSelectedDay(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.7)',
-              zIndex: 300,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: theme.borderRadius.xl,
-            padding: theme.spacing.xl,
-            zIndex: 301,
-            maxWidth: '400px',
-            width: '90%',
-            maxHeight: '70vh',
-            overflowY: 'auto',
-            boxShadow: theme.shadows.strong,
-            border: `1px solid ${theme.colors.borderSubtle}`
-          }}>
-            <div style={{ 
-              display: 'flex', 
-              justifyContent: 'space-between', 
-              alignItems: 'center',
-              marginBottom: theme.spacing.lg
-            }}>
-              <div>
-                <div style={{ 
-                  fontSize: theme.typography.h4, 
-                  fontWeight: theme.typography.semiBold, 
-                  color: theme.colors.textPrimary 
-                }}>
-                  {formatCurrency(selectedDay.amount, country)}
-                </div>
-                <div style={{ 
-                  fontSize: theme.typography.body, 
-                  color: theme.colors.textSecondary, 
-                  marginTop: '4px' 
-                }}>
-                  {new Date(selectedDay.dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                </div>
-              </div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSelectedDay(null)
-                }}
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  border: 'none',
-                  background: theme.colors.bgCardDark,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '20px',
-                  color: theme.colors.textSecondary,
-                  lineHeight: 1
-                }}
-              >
-                ×
-              </button>
-            </div>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing.sm }}>
-              {weeklyData.transactionsByDate[selectedDay.dateStr]?.map(txn => {
-                const category = categories.find(c => c.id === txn.categoryId)
-                const isBalanceTransaction = txn.note?.startsWith('Balance of ')
-                const isBalanceUpdate = txn.isBalanceUpdate || false
-                const isMonthBalance = txn.categoryId === 'month-balance'
-                
-                let displayName
-                if (isMonthBalance) {
-                  displayName = txn.category || 'Balance'
-                } else if (isBalanceTransaction) {
-                  displayName = 'Balance Transaction'
-                } else if (isBalanceUpdate) {
-                  displayName = 'Balance Updated'
-                } else {
-                  displayName = category?.name || 'Unknown'
-                }
-                
-                return (
-                  <div 
-                    key={txn.id}
-                    style={{
-                      background: theme.colors.bgCard,
-                      padding: theme.spacing.md,
-                      borderRadius: theme.borderRadius.sm,
-                      border: `1px solid ${theme.colors.borderSubtle}`,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center'
-                    }}
-                  >
-                    <div style={{ flex: 1 }}>
-                      <div style={{ 
-                        fontWeight: theme.typography.medium, 
-                        fontSize: theme.typography.body,
-                        color: theme.colors.textPrimary
-                      }}>
-                        {displayName}
-                      </div>
-                      {txn.note && (
-                        <div style={{ 
-                          fontSize: theme.typography.bodySmall, 
-                          color: theme.colors.textSecondary, 
-                          marginTop: '4px' 
-                        }}>
-                          {txn.note}
-                        </div>
-                      )}
-                    </div>
-                    <span style={{ 
-                      fontWeight: theme.typography.medium, 
-                      color: theme.colors.accentPink, 
-                      fontSize: theme.typography.body 
-                    }}>
-                      -{formatCurrency(txn.amount, country)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </>,
-        document.body
-      )}
-      
-      {selectedMonth && selectedMonth.amount > 0 && createPortal(
-        <>
-          <div
-            onClick={() => setSelectedMonth(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.7)',
-              zIndex: 300,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          />
-          <div style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            borderRadius: theme.borderRadius.xl,
-            padding: theme.spacing.xl,
-            zIndex: 301,
-            maxWidth: '400px',
-            width: '90%',
-            maxHeight: '70vh',
-            overflowY: 'auto',
-            boxShadow: theme.shadows.strong,
-            border: `1px solid ${theme.colors.borderSubtle}`
-          }}>
-            <div style={{ 
-              display: 'flex', 
-              justifyContent: 'space-between', 
-              alignItems: 'center',
-              marginBottom: theme.spacing.lg
-            }}>
-              <div>
-                <div style={{ 
-                  fontSize: theme.typography.h4, 
-                  fontWeight: theme.typography.semiBold, 
-                  color: theme.colors.textPrimary 
-                }}>
-                  {formatCurrency(selectedMonth.amount, country)}
-                </div>
-                <div style={{ 
-                  fontSize: theme.typography.body, 
-                  color: theme.colors.textSecondary, 
-                  marginTop: '4px' 
-                }}>
-                  {selectedMonth.monthName} {selectedYear}
-                </div>
-              </div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSelectedMonth(null)
-                }}
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  border: 'none',
-                  background: theme.colors.bgCardDark,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '20px',
-                  color: theme.colors.textSecondary,
-                  lineHeight: 1
-                }}
-              >
-                ×
-              </button>
-            </div>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing.sm }}>
-              {monthlyData.categoryByMonth[selectedMonth.month] && 
-                Object.entries(monthlyData.categoryByMonth[selectedMonth.month])
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([categoryName, amount]) => (
-                    <div 
-                      key={categoryName}
-                      style={{
-                        background: theme.colors.bgCard,
-                        padding: theme.spacing.md,
-                        borderRadius: theme.borderRadius.sm,
-                        border: `1px solid ${theme.colors.borderSubtle}`,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                      }}
-                    >
-                      <div style={{ 
-                        fontWeight: theme.typography.medium, 
-                        fontSize: theme.typography.body,
-                        color: theme.colors.textPrimary
-                      }}>
-                        {categoryName}
-                      </div>
-                      <span style={{ 
-                        fontWeight: theme.typography.medium, 
-                        color: theme.colors.accentPink, 
-                        fontSize: theme.typography.body 
-                      }}>
-                        {formatCurrency(amount, country)}
-                      </span>
-                    </div>
-                  ))
-              }
-            </div>
-          </div>
-        </>,
-        document.body
-      )}
-      
-      <div>
-        <div 
-          ref={carouselRef}
-          onScroll={handleCarouselScroll}
-          onTouchStart={(e) => e.stopPropagation()}
-          onTouchMove={(e) => e.stopPropagation()}
-          onTouchEnd={(e) => e.stopPropagation()}
-          style={{
-            display: 'flex',
-            overflowX: 'scroll',
-            scrollSnapType: 'x mandatory',
-            gap: '0px',
-            scrollbarWidth: 'none',
-            msOverflowStyle: 'none',
-            WebkitOverflowScrolling: 'auto'
-          }}
-        >
-          <style>
-            {`
-              div::-webkit-scrollbar {
-                display: none;
-              }
-            `}
-          </style>
-          <div style={{ 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '0 2px'
-          }}>
-            <ChartCard
-              title="Expense Breakdown"
-              chartData={expenseBreakdown ? { ...expenseBreakdown, country } : null}
-              colors={COLORS.slice().reverse()}
-              legendOpen={legendOpen['expense'] || false}
-              onToggleLegend={() => setLegendOpen(prev => ({ ...prev, expense: !prev['expense'] }))}
-              chartType="expense"
-              isYearly={isYearly}
-              selectedDate={selectedDate}
-              selectedYear={selectedYear}
-              categories={categories}
-              navigate={navigate}
-            />
-          </div>
-          
-          <div style={{ 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '0 2px'
-          }}>
-            <ChartCard
-              title="Income Breakdown"
-              chartData={incomeBreakdown ? { ...incomeBreakdown, country } : null}
-              colors={COLORS}
-              legendOpen={legendOpen['income'] || false}
-              onToggleLegend={() => setLegendOpen(prev => ({ ...prev, income: !prev['income'] }))}
-              chartType="income"
-              isYearly={isYearly}
-              selectedDate={selectedDate}
-              selectedYear={selectedYear}
-              categories={categories}
-              navigate={navigate}
-            />
-          </div>
-          
-          <div style={{ 
-            minWidth: '100%', 
-            scrollSnapAlign: 'start',
-            scrollSnapStop: 'always',
-            padding: '0 2px'
-          }}>
-            <ChartCard
-              title="Needs vs Wants"
-              chartData={needsVsWants ? { ...needsVsWants, country } : null}
-              colors={['#4f46e5', '#f43f5e']}
-              legendOpen={legendOpen['needs'] || false}
-              onToggleLegend={() => setLegendOpen(prev => ({ ...prev, needs: !prev['needs'] }))}
-              chartType="needs-wants"
-              isYearly={isYearly}
-              selectedDate={selectedDate}
-              selectedYear={selectedYear}
-              categories={categories}
-              navigate={navigate}
-            />
-          </div>
-        </div>
-        
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: theme.spacing.sm,
-          marginTop: theme.spacing.lg
-        }}>
-          {[0, 1, 2].map(index => (
-            <div
-              key={index}
-              onClick={() => scrollToChart(index)}
-              style={{
-                width: currentChartIndex === index ? '10px' : '8px',
-                height: currentChartIndex === index ? '10px' : '8px',
-                borderRadius: '50%',
-                background: currentChartIndex === index ? theme.colors.accentPurple : theme.colors.borderMedium,
-                cursor: 'pointer',
-                transition: theme.transitions.normal,
-                opacity: currentChartIndex === index ? 1 : 0.6
-              }}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
 
-function ChartCard({ title, chartData, colors, style, legendOpen, onToggleLegend, chartType, isYearly, selectedDate, selectedYear, categories, navigate }) {
-  
-  const handleLegendItemClick = (itemName) => {
+  const hasSpendOverTime = isYearly
+    ? monthlyData.months.some(m => m.amount > 0)
+    : weeklyData.weeks.some(w => w.some(d => d.amount > 0))
+  const hasAnything = hasSpendOverTime || expenseBreakdown || incomeBreakdown || needsVsWants
+
+  if (!hasAnything) {
+    return (
+      <div className="card" style={{ padding: theme.spacing.lg }}>
+        <EmptyState
+          icon={LuChartPie}
+          title={isYearly ? `Nothing recorded in ${selectedYear}` : 'Nothing recorded this month'}
+          body="Charts appear once you log an income or an expense in this period. Pick another month above, or add a transaction."
+        />
+      </div>
+    )
+  }
+
+  const handleLegendItemClick = (chartType, itemName) => {
     if (!navigate) return
-    
-    // Build navigation state based on chart type
     const navigationState = {
       filterType: chartType, // 'expense', 'income', or 'needs-wants'
       filterValue: itemName, // category name or 'Needs'/'Wants'
@@ -1024,176 +214,534 @@ function ChartCard({ title, chartData, colors, style, legendOpen, onToggleLegend
       selectedDate,
       selectedYear
     }
-    
-    // Find the category ID if it's a category-based filter
     if (chartType === 'expense' || chartType === 'income') {
       const category = categories?.find(c => c.name === itemName)
-      if (category) {
-        navigationState.categoryId = category.id
-      }
+      if (category) navigationState.categoryId = category.id
     }
-    
-    // Navigate to payments page with state
     navigate('/payments', { state: navigationState })
   }
-  
-  if (!chartData) {
-    return (
-      <div style={{ 
-        background: theme.colors.bgCard,
-        backdropFilter: theme.backdropFilter,
-        WebkitBackdropFilter: theme.backdropFilter,
-        padding: theme.spacing.lg,
-        borderRadius: theme.borderRadius.lg,
-        border: `1px solid ${theme.colors.borderSubtle}`,
-        boxShadow: theme.shadows.card,
-        ...style
-      }}>
-        <h4 style={{ 
-          fontSize: theme.typography.h5, 
-          fontWeight: theme.typography.medium, 
-          marginBottom: theme.spacing.lg, 
-          margin: `0 0 ${theme.spacing.lg} 0`,
-          color: theme.colors.textPrimary
-        }}>
-          {title}
-        </h4>
-        <div style={{ 
-          textAlign: 'center', 
-          padding: '60px 20px', 
-          color: theme.colors.textSecondary
-        }}>
-          No data available
-        </div>
-      </div>
-    )
-  }
-  
+
+  const breakdownByView = { expense: expenseBreakdown, income: incomeBreakdown, 'needs-wants': needsVsWants }
+  const titleByView = { expense: 'Where the money went', income: 'Where the money came from', 'needs-wants': 'Needs and wants' }
+
   return (
-    <div style={{ 
-      background: theme.colors.bgCard,
-      backdropFilter: theme.backdropFilter,
-      WebkitBackdropFilter: theme.backdropFilter,
-      padding: theme.spacing.lg,
-      borderRadius: theme.borderRadius.lg,
-      border: `1px solid ${theme.colors.borderSubtle}`,
-      boxShadow: theme.shadows.card,
-      ...style
-    }}>
-      <h4 style={{ 
-        fontSize: theme.typography.h5, 
-        fontWeight: theme.typography.medium, 
-        marginBottom: theme.spacing.lg, 
-        margin: `0 0 ${theme.spacing.lg} 0`,
-        color: theme.colors.textPrimary
-      }}>
-        {title}
-      </h4>
-      
-      <div style={{ position: 'relative' }}>
-        <ResponsiveContainer width="100%" height={220}>
-          <PieChart>
-            <Pie
-              data={chartData.data}
-              cx="50%"
-              cy="50%"
-              innerRadius={70}
-              outerRadius={90}
-              dataKey="value"
-              animationDuration={0}
-              isAnimationActive={false}
-              stroke="none"
-            >
-              {chartData.data.map((entry, index) => (
-                <Cell key={index} fill={colors[index % colors.length]} stroke="none" />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing.lg }}>
+      {/* The breakdown is the screen's one big moment, so it comes first */}
+      <section className="card" style={{ padding: theme.spacing.lg }} aria-label="Breakdown">
+        <Segmented
+          label="Breakdown view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'expense', label: 'Expenses' },
+            { value: 'income', label: 'Income' },
+            { value: 'needs-wants', label: 'Needs & wants' }
+          ]}
+        />
+        <h3 style={{ fontSize: theme.typography.h5, fontWeight: 600, margin: `${theme.spacing.lg} 0 0`, color: 'var(--ink)' }}>
+          {titleByView[view]}
+        </h3>
+        {/* key resets the highlighted segment when the view changes */}
+        <Breakdown
+          key={view}
+          chartType={view}
+          chartData={breakdownByView[view] ? { ...breakdownByView[view], country } : null}
+          onOpen={(name) => handleLegendItemClick(view, name)}
+          canOpen={!!navigate}
+        />
+      </section>
+
+      <section className="card" style={{ padding: theme.spacing.lg }} aria-label="Spending over time">
+        {isYearly ? (
+          <MonthBars months={monthlyData.months} country={country} year={selectedYear} onSelect={setSelectedMonth} />
+        ) : (
+          <WeekBars
+            key={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`}
+            weeklyData={weeklyData}
+            country={country}
+            onSelect={setSelectedDay}
+          />
+        )}
+      </section>
+
+      {selectedDay && selectedDay.amount > 0 && createPortal(
+        <Sheet
+          title={formatCurrency(selectedDay.amount, country)}
+          subtitle={new Date(selectedDay.dateStr + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+          onClose={() => setSelectedDay(null)}
+        >
+          {weeklyData.transactionsByDate[selectedDay.dateStr]?.map(txn => {
+            const category = categories.find(c => c.id === txn.categoryId)
+            const isBalanceTransaction = txn.note?.startsWith('Balance of ')
+            const isBalanceUpdate = txn.isBalanceUpdate || false
+            const isMonthBalance = txn.categoryId === 'month-balance'
+
+            let displayName
+            if (isMonthBalance) {
+              displayName = txn.category || 'Balance'
+            } else if (isBalanceTransaction) {
+              displayName = 'Balance Transaction'
+            } else if (isBalanceUpdate) {
+              displayName = 'Balance Updated'
+            } else {
+              displayName = category?.name || 'Unknown'
+            }
+
+            return (
+              <SheetRow key={txn.id} name={displayName} note={txn.note} amount={`−${formatCurrency(txn.amount, country)}`} />
+            )
+          })}
+        </Sheet>,
+        document.body
+      )}
+
+      {selectedMonth && selectedMonth.amount > 0 && createPortal(
+        <Sheet
+          title={formatCurrency(selectedMonth.amount, country)}
+          subtitle={`${selectedMonth.monthName} ${selectedYear}`}
+          onClose={() => setSelectedMonth(null)}
+        >
+          {monthlyData.categoryByMonth[selectedMonth.month] &&
+            Object.entries(monthlyData.categoryByMonth[selectedMonth.month])
+              .sort((a, b) => b[1] - a[1])
+              .map(([categoryName, amount]) => (
+                <SheetRow key={categoryName} name={categoryName} amount={formatCurrency(amount, country)} />
               ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          textAlign: 'center',
-          pointerEvents: 'none'
-        }}>
-          <div style={{ 
-            fontSize: theme.typography.h3, 
-            fontWeight: theme.typography.medium, 
-            color: theme.colors.textPrimary 
-          }}>
-            {formatCurrency(chartData.total, chartData.country)}
-          </div>
-        </div>
-      </div>
-      
-      <button
-        onClick={onToggleLegend}
+        </Sheet>,
+        document.body
+      )}
+    </div>
+  )
+}
+
+/* ---------- Small shared pieces (local to this screen) ---------- */
+
+function Segmented({ label, value, onChange, options }) {
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      style={{ display: 'flex', gap: 2, padding: 4, background: 'var(--surface-3)', borderRadius: 'var(--radius-control)' }}
+    >
+      {options.map(opt => {
+        const active = opt.value === value
+        return (
+          <button
+            key={opt.value}
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(opt.value)}
+            style={{
+              flex: '1 1 auto',
+              minHeight: 40,
+              padding: '0 12px',
+              border: 'none',
+              borderRadius: 8,
+              cursor: 'pointer',
+              fontFamily: 'var(--font-body)',
+              fontSize: 13,
+              whiteSpace: 'nowrap',
+              fontWeight: active ? 600 : 500,
+              background: active ? 'var(--surface)' : 'transparent',
+              color: active ? 'var(--ink)' : 'var(--muted)',
+              boxShadow: active ? 'var(--shadow-1)' : 'none',
+              transition: 'opacity var(--dur-micro) var(--ease-out)'
+            }}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function Sheet({ title, subtitle, onClose, children }) {
+  return (
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(20, 28, 24, 0.45)', zIndex: 300 }} />
+      <div
+        role="dialog"
+        aria-modal="true"
         style={{
-          marginTop: theme.spacing.lg,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          fontSize: theme.typography.body,
-          color: theme.colors.textPrimary,
-          fontWeight: theme.typography.medium,
-          padding: '0'
+          position: 'fixed',
+          left: '50%',
+          bottom: 0,
+          transform: 'translateX(-50%)',
+          width: '100%',
+          maxWidth: 480,
+          maxHeight: '75vh',
+          overflowY: 'auto',
+          background: 'var(--surface)',
+          borderRadius: 'var(--radius-sheet) var(--radius-sheet) 0 0',
+          padding: `${theme.spacing.xl} ${theme.spacing.lg} ${theme.spacing.xxl}`,
+          boxShadow: 'var(--shadow-3)',
+          zIndex: 301
         }}
       >
-        Legend <span style={{ fontSize: theme.typography.h5, transform: legendOpen ? 'rotate(180deg)' : 'rotate(0deg)', display: 'inline-block' }}>⌵</span>
-      </button>
-      
-      {legendOpen && (
-        <div style={{ marginTop: theme.spacing.md }}>
-          {chartData.data.map((entry, index) => (
-            <div 
-              key={entry.name}
-              onClick={() => handleLegendItemClick(entry.name)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: `${theme.spacing.sm} ${theme.spacing.md}`,
-                fontSize: theme.typography.bodySmall,
-                cursor: navigate ? 'pointer' : 'default',
-                borderRadius: theme.borderRadius.sm,
-                transition: 'background 0.2s ease',
-                marginBottom: '4px'
-              }}
-              onMouseEnter={(e) => {
-                if (navigate) {
-                  e.currentTarget.style.background = theme.colors.bgCardHover
-                }
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.sm }}>
-                <div style={{
-                  width: '10px',
-                  height: '10px',
-                  borderRadius: '50%',
-                  background: colors[index % colors.length]
-                }} />
-                <span style={{ color: theme.colors.textPrimary }}>{entry.name}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.md }}>
-                <span style={{ color: theme.colors.textPrimary, fontWeight: theme.typography.medium }}>
-                  {formatCurrency(entry.value, chartData.country)}
-                </span>
-                <span style={{ color: theme.colors.textSecondary, minWidth: '35px', textAlign: 'right' }}>
-                  {entry.percentage}%
-                </span>
-              </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: theme.spacing.md }}>
+          <div>
+            <div className="money" style={{ fontFamily: 'var(--font-display)', fontSize: theme.typography.h3, fontWeight: 600, color: 'var(--ink)' }}>
+              {title}
             </div>
+            <div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 2 }}>{subtitle}</div>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <LuX size={20} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="ledger-rule" style={{ marginBottom: theme.spacing.sm }} />
+        <div>{children}</div>
+      </div>
+    </>
+  )
+}
+
+function SheetRow({ name, note, amount }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.md, padding: `${theme.spacing.md} 0`, borderBottom: '1px solid var(--rule)' }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)' }}>{name}</div>
+        {note ? <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2, overflowWrap: 'anywhere' }}>{note}</div> : null}
+      </div>
+      <span className="money" style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 15, color: 'var(--ink)', whiteSpace: 'nowrap' }}>
+        {amount}
+      </span>
+    </div>
+  )
+}
+
+/* ---------- Bar charts over time ---------- */
+
+const PLOT_HEIGHT = 168
+
+// Rounds the top of the scale up to a friendly figure (1, 2, 2.5 or 5 times a power of ten), so the gridlines read cleanly
+function niceCeil(value) {
+  if (!(value > 0)) return 0
+  const power = Math.pow(10, Math.floor(Math.log10(value)))
+  const step = [1, 2, 2.5, 5, 10].find(m => m * power >= value)
+  return step * power
+}
+
+function BarPlot({ bars, max: rawMax, country, labelAll, onSelect }) {
+  const max = niceCeil(rawMax)
+  const peak = bars.reduce((best, b) => (b.amount > best ? b.amount : best), 0)
+  const ticks = [max, max / 2, 0]
+  return (
+    <div style={{ display: 'flex', gap: theme.spacing.sm }}>
+      <div style={{ position: 'relative', width: 44, height: PLOT_HEIGHT, flexShrink: 0 }}>
+        {ticks.map((tick, i) => (
+          <span
+            key={i}
+            className="money"
+            style={{ ...axisText, position: 'absolute', right: 0, top: `${(i / 2) * 100}%`, transform: 'translateY(-50%)', lineHeight: 1 }}
+          >
+            {tick === 0 ? '0' : formatLargeNumber(Math.round(tick), country)}
+          </span>
+        ))}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ position: 'relative', height: PLOT_HEIGHT }}>
+          {ticks.map((_, i) => (
+            <div key={i} style={{ position: 'absolute', left: 0, right: 0, top: `${(i / 2) * 100}%`, borderTop: `1px ${i === 2 ? 'solid' : 'dashed'} var(--rule)` }} />
+          ))}
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'stretch', gap: bars.length > 7 ? 2 : 6 }}>
+            {bars.map((bar, i) => {
+              const isPeak = bar.amount > 0 && bar.amount === peak
+              const h = bar.amount > 0 && max > 0 ? Math.max((bar.amount / max) * PLOT_HEIGHT, 4) : 0
+              const showLabel = bar.amount > 0 && (labelAll || isPeak)
+              return (
+                <button
+                  key={i}
+                  onClick={() => bar.amount > 0 && onSelect(bar.raw)}
+                  disabled={bar.amount <= 0}
+                  aria-label={`${bar.ariaLabel}: ${formatCurrency(bar.amount, country)}`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'flex-end',
+                    alignItems: 'center',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: bar.amount > 0 ? 'pointer' : 'default'
+                  }}
+                >
+                  {showLabel ? (
+                    <span className="money" style={{ ...axisText, color: isPeak ? 'var(--ink)' : 'var(--muted)', fontWeight: isPeak ? 600 : 400, marginBottom: 4, whiteSpace: 'nowrap', lineHeight: 1 }}>
+                      {formatLargeNumber(bar.amount, country)}
+                    </span>
+                  ) : null}
+                  <span
+                    style={{
+                      display: 'block',
+                      width: '100%',
+                      maxWidth: 32,
+                      height: h,
+                      borderRadius: '4px 4px 0 0',
+                      background: isPeak ? 'var(--accent)' : NEUTRAL_BAR,
+                      opacity: bar.faded ? 0.5 : 1
+                    }}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: bars.length > 7 ? 2 : 6, marginTop: 6 }}>
+          {bars.map((bar, i) => (
+            <span key={i} style={{ ...axisText, flex: 1, textAlign: 'center', color: bar.faded ? 'var(--faint)' : 'var(--muted)', lineHeight: '16px' }}>
+              {bar.label}
+            </span>
           ))}
         </div>
+      </div>
+    </div>
+  )
+}
+
+function ChartHeader({ title, total, caption, controls }) {
+  return (
+    <div style={{ marginBottom: theme.spacing.lg }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm }}>
+        <h3 style={{ fontSize: theme.typography.h5, fontWeight: 600, margin: 0, color: 'var(--ink)' }}>{title}</h3>
+        {controls}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: theme.spacing.sm, marginTop: theme.spacing.xs }}>
+        <span className="money" style={{ fontFamily: 'var(--font-display)', fontSize: theme.typography.h3, fontWeight: 600, color: 'var(--ink)' }}>
+          {total}
+        </span>
+        <span style={{ fontSize: 13, color: 'var(--muted)' }}>{caption}</span>
+      </div>
+    </div>
+  )
+}
+
+function WeekBars({ weeklyData, country, onSelect }) {
+  const { weeks, currentWeekIndex } = weeklyData
+  const [week, setWeek] = useState(currentWeekIndex)
+  const days = weeks[week] || []
+
+  // Scaled to the week on show, so a quiet week is still readable
+  const max = days.reduce((m, d) => (d.amount > m ? d.amount : m), 0)
+
+  const weekTotal = days.reduce((s, d) => s + d.amount, 0)
+  const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+  const bars = days.map((d, i) => ({
+    amount: d.amount,
+    label: String(d.date),
+    sub: dayNames[i],
+    faded: d.isOutsideMonth,
+    raw: d,
+    ariaLabel: shortDate(d.dateStr)
+  }))
+
+  const pagerBtn = (disabled) => ({ opacity: disabled ? 0.35 : 1 })
+
+  return (
+    <>
+      <ChartHeader
+        title="Spending by day"
+        total={formatCurrency(weekTotal, country)}
+        caption={days.length ? `${shortDate(days[0].dateStr)} to ${shortDate(days[days.length - 1].dateStr)}` : ''}
+        controls={
+          weeks.length > 1 ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <button className="icon-btn" aria-label="Previous week" disabled={week === 0} style={pagerBtn(week === 0)} onClick={() => setWeek(w => Math.max(0, w - 1))}>
+                <LuChevronLeft size={20} aria-hidden="true" />
+              </button>
+              <span style={{ fontSize: 13, color: 'var(--muted)', minWidth: 52, textAlign: 'center' }}>Week {week + 1}</span>
+              <button className="icon-btn" aria-label="Next week" disabled={week === weeks.length - 1} style={pagerBtn(week === weeks.length - 1)} onClick={() => setWeek(w => Math.min(weeks.length - 1, w + 1))}>
+                <LuChevronRight size={20} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null
+        }
+      />
+      {max > 0 ? (
+        <>
+          <BarPlot bars={bars} max={max} country={country} onSelect={onSelect} />
+          <p style={{ fontSize: 13, color: 'var(--muted)', margin: `${theme.spacing.md} 0 0` }}>
+            The tallest day of the week is highlighted. Tap a bar to see what was spent.
+          </p>
+        </>
+      ) : (
+        <p style={{ fontSize: 14, color: 'var(--muted)', padding: `${theme.spacing.xl} 0`, textAlign: 'center', margin: 0 }}>
+          No spending recorded this month.
+        </p>
       )}
+    </>
+  )
+}
+
+function MonthBars({ months, country, year, onSelect }) {
+  const max = months.reduce((m, x) => (x.amount > m ? x.amount : m), 0)
+  const total = months.reduce((s, x) => s + x.amount, 0)
+  const bars = months.map(m => ({
+    amount: m.amount,
+    label: m.monthName.slice(0, 1),
+    raw: m,
+    ariaLabel: `${m.monthName} ${year}`
+  }))
+  return (
+    <>
+      <ChartHeader title="Spending by month" total={formatCurrency(total, country)} caption={String(year)} />
+      {max > 0 ? (
+        <>
+          <BarPlot bars={bars} max={max} country={country} onSelect={onSelect} />
+          <p style={{ fontSize: 13, color: 'var(--muted)', margin: `${theme.spacing.md} 0 0` }}>
+            The biggest month is highlighted. Tap a bar to see its categories.
+          </p>
+        </>
+      ) : (
+        <p style={{ fontSize: 14, color: 'var(--muted)', padding: `${theme.spacing.xl} 0`, textAlign: 'center', margin: 0 }}>
+          No spending recorded this year.
+        </p>
+      )}
+    </>
+  )
+}
+
+/* ---------- Donut, stacked bar and ranked legend ---------- */
+
+function Donut({ segments, total, selected, onSelect, centreLabel, centreValue }) {
+  const size = 200
+  const stroke = 26
+  const r = (size - stroke) / 2 - 2
+  const C = 2 * Math.PI * r
+  const offsets = segments.reduce((acc, seg) => [...acc, acc[acc.length - 1] + (total > 0 ? (seg.value / total) * C : 0)], [0])
+  return (
+    <div style={{ position: 'relative', width: size, height: size, margin: `${theme.spacing.lg} auto ${theme.spacing.md}` }}>
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label="Breakdown chart" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={stroke} />
+        {segments.map((seg, i) => {
+          const len = total > 0 ? (seg.value / total) * C : 0
+          const gap = segments.length > 1 ? Math.min(2, len * 0.3) : 0
+          const el = (
+            <circle
+              key={seg.name}
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke={seg.colour}
+              strokeWidth={selected === i ? stroke + 6 : stroke}
+              strokeDasharray={`${Math.max(len - gap, 0)} ${C - Math.max(len - gap, 0)}`}
+              strokeDashoffset={-offsets[i]}
+              opacity={selected == null || selected === i ? 1 : 0.3}
+              style={{ cursor: 'pointer', transition: 'opacity var(--dur-short) var(--ease-out)' }}
+              onClick={() => onSelect(selected === i ? null : i)}
+            />
+          )
+          return el
+        })}
+      </svg>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 44, pointerEvents: 'none' }}>
+        <span style={{ fontSize: 13, color: 'var(--muted)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{centreLabel}</span>
+        <span className="money" style={{ fontFamily: 'var(--font-display)', fontSize: theme.typography.h4, fontWeight: 600, color: 'var(--ink)', marginTop: 2 }}>{centreValue}</span>
+      </div>
+    </div>
+  )
+}
+
+function Breakdown({ chartType, chartData, onOpen, canOpen }) {
+  const [selected, setSelected] = useState(null)
+
+  const rows = useMemo(() => {
+    if (!chartData) return []
+    const sorted = [...chartData.data].filter(d => d.value > 0).sort((a, b) => b.value - a.value)
+    return sorted.map((d, i) => ({
+      ...d,
+      colour: chartType === 'needs-wants' ? (d.name === 'Needs' ? 'var(--accent)' : 'var(--cat-2)') : SERIES[i % SERIES.length]
+    }))
+  }, [chartData, chartType])
+
+  if (!chartData || rows.length === 0) {
+    return (
+      <p style={{ fontSize: 14, color: 'var(--muted)', padding: `${theme.spacing.xxl} 0`, textAlign: 'center', margin: 0 }}>
+        {chartType === 'income' && 'No income recorded in this period.'}
+        {chartType === 'expense' && 'No expenses recorded in this period.'}
+        {chartType === 'needs-wants' && 'No expenses in this period have been marked as a need or a want. You can set this for each category in Settings.'}
+      </p>
+    )
+  }
+
+  const { total, country } = chartData
+  const active = selected != null ? rows[selected] : null
+  const unclassified = chartType === 'needs-wants' ? total - rows.reduce((s, r) => s + r.value, 0) : 0
+
+  return (
+    <div>
+      {chartType === 'needs-wants' ? (
+        <div style={{ margin: `${theme.spacing.lg} 0 ${theme.spacing.md}` }}>
+          <div className="money" style={{ fontFamily: 'var(--font-display)', fontSize: theme.typography.h3, fontWeight: 600, color: 'var(--ink)', marginBottom: theme.spacing.sm }}>
+            {formatCurrency(total, country)}
+            <span style={{ fontFamily: 'var(--font-body)', fontSize: 13, fontWeight: 400, color: 'var(--muted)', marginLeft: 8 }}>total expenses</span>
+          </div>
+          <div style={{ display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden', gap: 2, background: 'var(--surface-3)' }} role="img" aria-label="Needs and wants split">
+            {rows.map((r, i) => (
+              <button
+                key={r.name}
+                aria-label={`${r.name} ${r.percentage}%`}
+                onClick={() => setSelected(selected === i ? null : i)}
+                style={{ width: `${(r.value / total) * 100}%`, border: 'none', padding: 0, background: r.colour, cursor: 'pointer', opacity: selected == null || selected === i ? 1 : 0.3, transition: 'opacity var(--dur-short) var(--ease-out)' }}
+              />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <Donut
+          segments={rows}
+          total={total}
+          selected={selected}
+          onSelect={setSelected}
+          centreLabel={active ? active.name : chartType === 'income' ? 'Total income' : 'Total expenses'}
+          centreValue={formatCurrency(active ? active.value : total, country)}
+        />
+      )}
+
+      <div style={{ borderTop: '1px solid var(--rule)' }}>
+        {rows.map((r, i) => {
+          const isActive = selected === i
+          const share = total > 0 ? (r.value / total) * 100 : 0
+          return (
+            <div key={r.name} style={{ borderBottom: '1px solid var(--rule)', background: isActive ? 'var(--accent-soft)' : 'transparent', transition: 'opacity var(--dur-micro) var(--ease-out)' }}>
+              <button
+                onClick={() => setSelected(isActive ? null : i)}
+                aria-pressed={isActive}
+                style={{ display: 'block', width: '100%', minHeight: 56, padding: `${theme.spacing.sm} ${theme.spacing.xs}`, background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', fontFamily: 'var(--font-body)' }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.sm }}>
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: r.colour, flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+                  <span className="money" style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>{formatCurrency(r.value, country)}</span>
+                  <span className="money" style={{ fontSize: 13, color: 'var(--muted)', minWidth: 38, textAlign: 'right' }}>{r.percentage}%</span>
+                </span>
+                <span style={{ display: 'block', height: 4, borderRadius: 4, background: 'var(--surface-3)', margin: `${theme.spacing.sm} 0 0 18px`, overflow: 'hidden' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${share}%`, background: r.colour, borderRadius: 4 }} />
+                </span>
+              </button>
+              {isActive && canOpen ? (
+                <div style={{ padding: `0 ${theme.spacing.xs} ${theme.spacing.md} 18px` }}>
+                  <button className="btn btn--secondary btn--small" onClick={() => onOpen(r.name)}>
+                    View transactions
+                    <LuArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
+        {unclassified > 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.sm, minHeight: 48, padding: `0 ${theme.spacing.xs}`, borderBottom: '1px solid var(--rule)' }}>
+            <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--surface-3)', border: '1px solid var(--rule-strong)', flexShrink: 0 }} />
+            <span style={{ flex: 1, fontSize: 14, color: 'var(--muted)' }}>Not marked as need or want</span>
+            <span className="money" style={{ fontSize: 14, color: 'var(--muted)' }}>{formatCurrency(unclassified, country)}</span>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

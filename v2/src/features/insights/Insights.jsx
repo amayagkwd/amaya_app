@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { LuArrowDownLeft, LuArrowUpRight } from 'react-icons/lu'
 import AddTransactionButton from '../common/AddTransactionButton'
 import PeriodSelector from '../payments/PeriodSelector'
 import PaymentsCharts from './PaymentsCharts'
@@ -36,15 +37,15 @@ export default function Insights({ data, onOpenBottomSheet }) {
     return financials.stats
   }, [isYearly, allTransactions, financials.stats])
   
+  const country = data.profile.country
+  const periodLabel = isYearly ? `Year ${selectedYear}` : selectedDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+
   return (
     <>
-      {/* Background gradient */}
-      <div style={componentStyles.backgroundShine} />
-      
       <div style={{ ...componentStyles.pageContainer, position: 'relative', zIndex: 1 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: theme.spacing.xl }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
           <h2 style={componentStyles.pageHeaderSimple}>Insights</h2>
-          
+
           <PeriodSelector
             selectedDate={selectedDate}
             onDateChange={setSelectedDate}
@@ -54,53 +55,57 @@ export default function Insights({ data, onOpenBottomSheet }) {
             onYearlyToggle={setIsYearly}
           />
         </div>
-        
-        <div style={{ display: 'flex', gap: theme.spacing.sm, marginBottom: theme.spacing.xl }}>
-          <StatCard label="Income" value={formatLargeNumber(stats.income, data.profile.country)} color={theme.colors.accentCyan} />
-          <StatCard label="Expenses" value={formatLargeNumber(stats.expenses, data.profile.country)} color={theme.colors.accentPink} />
-          <StatCard label="Balance" value={formatLargeNumber(stats.balance, data.profile.country)} color={stats.balance >= 0 ? theme.colors.textPrimary : theme.colors.accentPink} />
-        </div>
-        
+
+        {/* Summary: balance for the period, with income and expenses beneath the ledger rule */}
+        <section className="card" style={{ padding: theme.spacing.lg, marginBottom: theme.spacing.lg }} aria-label="Summary">
+          <div style={{ fontSize: 14, color: 'var(--muted)' }}>Balance, {periodLabel}</div>
+          <div
+            className="money"
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: theme.typography.h1,
+              fontWeight: 600,
+              color: stats.balance >= 0 ? 'var(--ink)' : 'var(--expense)',
+              margin: `${theme.spacing.xs} 0 ${theme.spacing.md}`,
+              overflowWrap: 'anywhere'
+            }}
+          >
+            {stats.balance < 0 ? '−' : ''}{formatLargeNumber(Math.abs(stats.balance), country)}
+          </div>
+          <div className="ledger-rule" />
+          <div style={{ display: 'flex', marginTop: theme.spacing.md }}>
+            <Figure icon={LuArrowDownLeft} label="Income" value={formatLargeNumber(stats.income, country)} colour="var(--income)" />
+            <div style={{ width: 1, background: 'var(--rule)', margin: `0 ${theme.spacing.md}` }} />
+            <Figure icon={LuArrowUpRight} label="Expenses" value={formatLargeNumber(stats.expenses, country)} colour="var(--expense)" />
+          </div>
+        </section>
+
         <PaymentsCharts
           allTransactions={allTransactions}
           categories={data.payments.categories}
-          country={data.profile.country}
+          country={country}
           isYearly={isYearly}
           selectedYear={selectedYear}
           selectedDate={selectedDate}
           navigate={navigate}
         />
       </div>
-      
+
       <AddTransactionButton onClick={onOpenBottomSheet} />
     </>
   )
 }
 
-function StatCard({ label, value, color }) {
+function Figure({ icon: Icon, label, value, colour }) {
   return (
-    <div style={{
-      flex: 1,
-      minWidth: 0,
-      background: theme.colors.bgCard,
-      backdropFilter: theme.backdropFilter,
-      WebkitBackdropFilter: theme.backdropFilter,
-      padding: `${theme.spacing.md} ${theme.spacing.sm}`,
-      borderRadius: theme.borderRadius.lg,
-      textAlign: 'center',
-      border: `1px solid ${theme.colors.borderSubtle}`,
-      boxShadow: theme.shadows.card,
-      overflow: 'hidden'
-    }}>
-      <div style={{ fontSize: theme.typography.caption, color: theme.colors.textSecondary, marginBottom: theme.spacing.xs, fontWeight: theme.typography.medium }}>{label}</div>
-      <div style={{ 
-        fontSize: theme.typography.h4, 
-        fontWeight: theme.typography.semiBold, 
-        color,
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis'
-      }}>{value}</div>
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, color: 'var(--muted)' }}>
+        <span style={{ color: colour, display: 'inline-flex' }}><Icon size={18} aria-hidden="true" /></span>
+        {label}
+      </div>
+      <div className="money" style={{ fontFamily: 'var(--font-display)', fontSize: theme.typography.h4, fontWeight: 600, color: 'var(--ink)', marginTop: 2, overflowWrap: 'anywhere' }}>
+        {value}
+      </div>
     </div>
   )
 }

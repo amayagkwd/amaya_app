@@ -102,6 +102,7 @@ create table public.user_settings (
   budget_mode       text check (budget_mode in ('spend', 'keep')),
   budget_amount     numeric(12,2) not null default 0,
   predict_month_end boolean not null default true,
+  card_order        text[],
   updated_at        timestamptz not null default now()
 );
 

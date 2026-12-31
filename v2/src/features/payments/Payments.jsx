@@ -10,6 +10,17 @@ import { useFinancials } from '../../hooks/useFinancials'
 import { calculateStats } from '../../services/financialCalculations'
 import theme, { componentStyles } from '../../theme'
 import * as DataRepository from '../../repositories/dataRepository'
+import { LuLandmark, LuBanknote, LuCreditCard, LuArrowDownLeft, LuArrowUpRight } from 'react-icons/lu'
+import { confirmDialog } from '../common/ui'
+import { showToast } from '../common/Toast'
+
+/** Icon and card colours for each account tab */
+const ACCOUNT_LOOK = {
+  bank: { Icon: LuLandmark, card: theme.accountCards.bank },
+  bank2: { Icon: LuLandmark, card: theme.accountCards.bank2 },
+  cash: { Icon: LuBanknote, card: theme.accountCards.cash },
+  credit: { Icon: LuCreditCard, card: theme.accountCards.credit }
+}
 
 /** Payment tabs in the same order as the dashboard cards */
 function sortMethods(methods, settings) {
@@ -149,18 +160,21 @@ export default function Payments({ data, updateStore, onDelete, onOpenBottomShee
 
   // Determine which payment methods to show
   const paymentMethods = useMemo(() => {
-    const methods = [{ type: 'bank', label: 'Bank Account' }]
+    // Use the names the accounts were given, such as the bank's name
+    const n = data.settings?.accountNames || {}
+    const named = (value, fallback, generic) => (value && value !== generic ? value : fallback)
+    const methods = [{ type: 'bank', label: named(n.bank, 'Bank account', 'Bank') }]
     if (data.settings?.isBank2Enabled) {
-      methods.push({ type: 'bank2', label: 'Bank Two' })
+      methods.push({ type: 'bank2', label: named(n.bank2, 'Bank two', 'Bank Two') })
     }
     if (data.settings?.isCreditEnabled) {
-      methods.push({ type: 'credit', label: 'Credit Card' })
+      methods.push({ type: 'credit', label: named(n.credit, 'Credit card', 'Credit Card') })
     }
     if (data.settings?.isCashEnabled) {
       methods.push({ type: 'cash', label: 'Cash' })
     }
     return sortMethods(methods, data.settings)
-  }, [data.settings?.isBank2Enabled, data.settings?.isCashEnabled, data.settings?.isCreditEnabled])
+  }, [data.settings])
 
   // The history list follows the payment method tab that is showing
   const activeMode = paymentMethods[currentPaymentIndex]?.type || 'bank'
@@ -249,16 +263,30 @@ export default function Payments({ data, updateStore, onDelete, onOpenBottomShee
       console.log('✅ Category created and all transactions updated')
     } catch (error) {
       console.error('Error adding category:', error)
-      alert('Failed to add category: ' + error.message)
+      showToast('Could not add the category. ' + (error?.message || 'Please try again.'), 'error')
     }
   }
   
   const handleStatCardClick = (filterType) => {
     setActiveFilter(activeFilter === filterType ? null : filterType)
   }
-  
+
+  // Deleting from inside the edit sheet asks first, then closes the sheet
+  const handleDeleteFromModal = async (transaction) => {
+    const ok = await confirmDialog({
+      title: 'Delete this transaction?',
+      message: 'It will be removed from your history and your balances will be recalculated. This cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true
+    })
+    if (ok) {
+      onDelete(transaction.id)
+      setEditingTransaction(null)
+    }
+  }
+
   return (
-    <div style={{ 
+    <div style={{
       position: 'fixed',
       top: theme.layout.topBarHeight,
       left: 0,
@@ -270,23 +298,17 @@ export default function Payments({ data, updateStore, onDelete, onOpenBottomShee
       flexDirection: 'column',
       overflow: 'hidden'
     }}>
-      {/* Background gradient */}
-      <div style={componentStyles.backgroundShine} />
-      
-      {/* Fixed header section - no scroll */}
+      {/* Fixed header: title, period, account switch and summary card */}
       <div style={{
         flexShrink: 0,
-        zIndex: 99,
-        background: theme.colors.bgSecondary,
-        padding: `${theme.spacing.xl}`,
-        paddingBottom: theme.spacing.lg,
-        backdropFilter: theme.backdropFilter,
-        WebkitBackdropFilter: theme.backdropFilter,
-        borderBottom: `1px solid ${theme.colors.borderSubtle}`
+        zIndex: 5,
+        background: 'var(--paper)',
+        padding: `${theme.spacing.lg} ${theme.spacing.lg} ${theme.spacing.md}`,
+        borderBottom: '1px solid var(--rule)'
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: theme.spacing.xl }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
           <h2 style={componentStyles.pageHeaderSimple}>Payments</h2>
-          
+
           <PeriodSelector
             selectedDate={selectedDate}
             onDateChange={setSelectedDate}
@@ -296,129 +318,155 @@ export default function Payments({ data, updateStore, onDelete, onOpenBottomShee
             onYearlyToggle={setIsYearly}
           />
         </div>
-      
-        {/* Scrollable payment method cards */}
-        <div style={{ position: 'relative' }}>
-          <div 
-            ref={paymentCarouselRef}
-            onScroll={handlePaymentScroll}
-            style={{
-              display: 'flex',
-              overflowX: 'scroll',
-              scrollSnapType: 'x mandatory',
-              gap: '0px',
-              scrollbarWidth: 'none',
-              msOverflowStyle: 'none',
-              WebkitOverflowScrolling: 'auto',
-              marginBottom: theme.spacing.md
-            }}
-          >
-            <style>
-              {`
-                div::-webkit-scrollbar {
-                  display: none;
-                }
-              `}
-            </style>
 
+        {/* Account switch: a chip per account, in the colour of its card */}
+        {paymentMethods.length > 1 && (
+          <div role="tablist" aria-label="Account" className="no-scrollbar" style={{ display: 'flex', gap: theme.spacing.sm, overflowX: 'auto', margin: `0 -${theme.spacing.lg} ${theme.spacing.md}`, padding: `0 ${theme.spacing.lg}`, scrollPaddingInline: theme.spacing.lg }}>
             {paymentMethods.map((method, index) => {
-              let currentStats
-              if (method.type === 'bank2') {
-                currentStats = bank2Stats
-              } else if (method.type === 'cash') {
-                currentStats = cashStats
-              } else if (method.type === 'credit') {
-                currentStats = creditStats
-              } else {
-                currentStats = stats // bank
-              }
-              
+              const selected = currentPaymentIndex === index
+              const look = ACCOUNT_LOOK[method.type]
               return (
-                <div 
+                <button
                   key={method.type}
-                  style={{ 
-                    minWidth: '100%', 
-                    scrollSnapAlign: 'start',
-                    scrollSnapStop: 'always',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: theme.spacing.sm
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => { setCurrentPaymentIndex(index); scrollToPayment(index) }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: theme.spacing.sm,
+                    minHeight: 40,
+                    padding: `0 ${theme.spacing.md}`,
+                    borderRadius: 'var(--radius-pill)',
+                    border: `1px solid ${selected ? 'var(--accent)' : 'var(--rule-strong)'}`,
+                    background: selected ? 'var(--accent-soft)' : 'var(--surface)',
+                    color: selected ? 'var(--accent-deep)' : 'var(--ink-2)',
+                    fontFamily: 'inherit',
+                    fontSize: theme.typography.bodySmall,
+                    fontWeight: selected ? 600 : 500,
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    flexShrink: 0
                   }}
                 >
-                  <div style={{
-                    textAlign: 'center',
-                    fontSize: theme.typography.body,
-                    fontWeight: theme.typography.semiBold,
-                    color: theme.colors.accentPurple,
-                    marginBottom: theme.spacing.xs
-                  }}>
-                    {method.label}
-                  </div>
-                  
-                  <div style={{ display: 'flex', gap: theme.spacing.sm }}>
-                    <StatCard 
-                      label="Income" 
-                      value={formatLargeNumber(currentStats.income, data.profile.country)} 
-                      color={theme.colors.accentCyan} 
-                      onClick={() => handleStatCardClick('income')}
-                      isActive={activeFilter === 'income'}
-                    />
-                    <StatCard 
-                      label="Expenses" 
-                      value={formatLargeNumber(currentStats.expenses, data.profile.country)} 
-                      color={theme.colors.accentPink} 
-                      onClick={() => handleStatCardClick('expense')}
-                      isActive={activeFilter === 'expense'}
-                    />
-                    <StatCard 
-                      label="Balance" 
-                      value={formatLargeNumber(currentStats.balance, data.profile.country)} 
-                      color={currentStats.balance >= 0 ? theme.colors.textPrimary : theme.colors.accentPink}
-                      onClick={() => handleStatCardClick('balance')}
-                      isActive={activeFilter === 'balance'}
-                    />
-                  </div>
-                </div>
+                  <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 4, background: `linear-gradient(135deg, ${look.card.from}, ${look.card.to})`, border: '1px solid var(--rule-strong)' }} />
+                  {method.label}
+                </button>
               )
             })}
           </div>
+        )}
 
-          {/* Dot navigation - only show if more than one payment method */}
-          {paymentMethods.length > 1 && (
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              gap: '6px',
-              paddingTop: theme.spacing.sm
-            }}>
-              {paymentMethods.map((_, index) => (
-                <div
-                  key={index}
-                  onClick={() => scrollToPayment(index)}
+        {/* Swipeable summary cards, one per account */}
+        <div
+          ref={paymentCarouselRef}
+          onScroll={handlePaymentScroll}
+          className="no-scrollbar"
+          style={{
+            display: 'flex',
+            overflowX: 'scroll',
+            scrollSnapType: 'x mandatory',
+            gap: theme.spacing.md
+          }}
+        >
+          {paymentMethods.map((method) => {
+            let currentStats
+            if (method.type === 'bank2') {
+              currentStats = bank2Stats
+            } else if (method.type === 'cash') {
+              currentStats = cashStats
+            } else if (method.type === 'credit') {
+              currentStats = creditStats
+            } else {
+              currentStats = stats // bank
+            }
+            const look = ACCOUNT_LOOK[method.type]
+            const { Icon, card } = look
+            const ruleColour = theme.alpha(card.ink, 55)
+
+            return (
+              <div
+                key={method.type}
+                style={{
+                  minWidth: '100%',
+                  boxSizing: 'border-box',
+                  scrollSnapAlign: 'start',
+                  scrollSnapStop: 'always',
+                  background: `linear-gradient(135deg, ${card.from}, ${card.to})`,
+                  color: card.ink,
+                  borderRadius: theme.borderRadius.xxl,
+                  padding: `${theme.spacing.lg} ${theme.spacing.lg} ${theme.spacing.md}`,
+                  boxShadow: 'var(--shadow-2)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: card.dim, fontSize: theme.typography.bodySmall, fontWeight: 500 }}>
+                  <span>{method.label}</span>
+                  <Icon size={20} aria-hidden="true" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleStatCardClick('balance')}
+                  aria-pressed={activeFilter === 'balance'}
+                  aria-label={`Balance ${formatLargeNumber(currentStats.balance, data.profile.country)}. Show balance entries`}
+                  className="money"
                   style={{
-                    width: currentPaymentIndex === index ? '7px' : '6px',
-                    height: currentPaymentIndex === index ? '7px' : '6px',
-                    borderRadius: '50%',
-                    background: currentPaymentIndex === index ? theme.colors.accentPurple : theme.colors.borderMedium,
+                    display: 'block',
+                    width: '100%',
+                    minHeight: 44,
+                    margin: `${theme.spacing.xs} 0 ${theme.spacing.sm}`,
+                    padding: 0,
+                    background: 'none',
+                    border: 'none',
+                    textAlign: 'left',
                     cursor: 'pointer',
-                    transition: 'all 0.3s ease',
-                    opacity: currentPaymentIndex === index ? 1 : 0.6
+                    color: card.ink,
+                    fontFamily: 'var(--font-display)',
+                    fontSize: theme.typography.h1,
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    textDecoration: activeFilter === 'balance' ? 'underline' : 'none',
+                    textUnderlineOffset: 6
                   }}
-                />
-              ))}
-            </div>
-          )}
+                >
+                  {formatLargeNumber(currentStats.balance, data.profile.country)}
+                </button>
+
+                <div className="ledger-rule" style={{ borderTopColor: ruleColour, borderBottomColor: ruleColour, opacity: 1 }} />
+
+                <div style={{ display: 'flex', gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
+                  <StatButton
+                    label="Income"
+                    Icon={LuArrowDownLeft}
+                    value={formatLargeNumber(currentStats.income, data.profile.country)}
+                    onClick={() => handleStatCardClick('income')}
+                    isActive={activeFilter === 'income'}
+                    card={card}
+                  />
+                  <StatButton
+                    label="Expenses"
+                    Icon={LuArrowUpRight}
+                    value={formatLargeNumber(currentStats.expenses, data.profile.country)}
+                    onClick={() => handleStatCardClick('expense')}
+                    isActive={activeFilter === 'expense'}
+                    card={card}
+                  />
+                </div>
+              </div>
+            )
+          })}
         </div>
       </div>
-      
-      {/* Scrollable content only */}
-      <div style={{ 
+
+      {/* Scrollable ledger */}
+      <div style={{
         flex: 1,
         overflowY: 'auto',
         overflowX: 'hidden',
-        padding: `${theme.spacing.xl}`,
-        paddingTop: theme.spacing.lg,
+        padding: `${theme.spacing.md} ${theme.spacing.lg} ${theme.spacing.xxxl}`,
         position: 'relative',
         zIndex: 1
       }}>
@@ -429,56 +477,59 @@ export default function Payments({ data, updateStore, onDelete, onOpenBottomShee
           onDelete={onDelete}
           onEdit={handleEdit}
           onAddCategory={handleAddCategory}
+          onAdd={onOpenBottomSheet}
           quickFilter={activeFilter}
+          onClearQuickFilter={() => setActiveFilter(null)}
           appliedCategoryFilter={appliedCategoryFilter}
           appliedClassificationFilter={appliedClassificationFilter}
           appliedTypeFilter={appliedTypeFilter}
         />
       </div>
-      
+
       {editingTransaction && (
         <EditTransactionModal
           transaction={editingTransaction}
           categories={data.payments.categories}
           onSave={handleSaveEdit}
           onClose={() => setEditingTransaction(null)}
+          onDelete={handleDeleteFromModal}
         />
       )}
-      
+
       <AddTransactionButton onClick={onOpenBottomSheet} />
     </div>
   )
 }
 
-function StatCard({ label, value, color, onClick, isActive }) {
+/** Income or expenses for the period; tapping it filters the history to match */
+function StatButton({ label, value, Icon, onClick, isActive, card }) {
   return (
-    <div 
+    <button
+      type="button"
       onClick={onClick}
+      aria-pressed={isActive}
       style={{
         flex: 1,
         minWidth: 0,
-        background: isActive ? theme.colors.bgCardHover : theme.colors.bgCard,
-        backdropFilter: theme.backdropFilter,
-        WebkitBackdropFilter: theme.backdropFilter,
-        padding: `${theme.spacing.md} ${theme.spacing.sm}`,
+        minHeight: 48,
+        display: 'flex',
+        alignItems: 'center',
+        gap: theme.spacing.sm,
+        padding: `0 ${theme.spacing.md}`,
         borderRadius: theme.borderRadius.lg,
-        textAlign: 'center',
-        border: isActive ? `2px solid ${color}` : `1px solid ${theme.colors.borderSubtle}`,
-        boxShadow: theme.shadows.card,
-        overflow: 'hidden',
-        cursor: 'pointer',
-        transition: 'all 0.2s ease',
-        WebkitTapHighlightColor: 'transparent'
-      }}>
-      <div style={{ fontSize: theme.typography.caption, color: theme.colors.textSecondary, marginBottom: theme.spacing.xs, fontWeight: theme.typography.medium }}>{label}</div>
-      <div style={{ 
-        fontSize: theme.typography.h4, 
-        fontWeight: theme.typography.semiBold, 
-        color,
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis'
-      }}>{value}</div>
-    </div>
+        border: `1px solid ${isActive ? card.ink : theme.alpha(card.ink, 28)}`,
+        background: isActive ? theme.alpha(card.ink, 18) : theme.alpha(card.ink, 8),
+        color: card.ink,
+        fontFamily: 'inherit',
+        textAlign: 'left',
+        cursor: 'pointer'
+      }}
+    >
+      <Icon size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: theme.typography.small, color: card.dim }}>{label}</span>
+        <span className="money" style={{ display: 'block', fontSize: theme.typography.body, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+      </span>
+    </button>
   )
 }

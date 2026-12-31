@@ -1,11 +1,32 @@
 import { useState, useMemo } from 'react'
+import { LuChevronLeft, LuChevronRight, LuChevronDown, LuCheck } from 'react-icons/lu'
 import { getMonthYear } from '../../utils/formatDate'
 import theme from '../../theme'
 
+const optionStyle = (selected) => ({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  width: '100%',
+  minHeight: 44,
+  padding: `0 ${theme.spacing.lg}`,
+  background: selected ? 'var(--accent-soft)' : 'transparent',
+  color: selected ? 'var(--accent-deep)' : 'var(--ink)',
+  border: 'none',
+  borderBottom: '1px solid var(--rule)',
+  textAlign: 'left',
+  cursor: 'pointer',
+  fontSize: theme.typography.body,
+  fontWeight: selected ? 600 : 400,
+  fontFamily: 'inherit'
+})
+
 export default function PeriodSelector({ selectedDate, onDateChange, selectedYear, onYearChange, isYearly, onYearlyToggle }) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [customYear, setCustomYear] = useState(selectedYear?.toString() || new Date().getFullYear().toString())
-  
+  // What the user is typing in the year box. null means show the year already selected.
+  const [yearDraft, setYearDraft] = useState(null)
+  const customYear = yearDraft ?? (selectedYear?.toString() || new Date().getFullYear().toString())
+
   const last12Months = useMemo(() => {
     const months = []
     const now = new Date()
@@ -15,7 +36,7 @@ export default function PeriodSelector({ selectedDate, onDateChange, selectedYea
     }
     return months
   }, [])
-  
+
   const handleYearlyClick = () => {
     // Only a complete four-digit year is accepted; otherwise keep the year already showing
     const year = /^\d{4}$/.test(customYear) ? parseInt(customYear, 10) : selectedYear
@@ -23,145 +44,126 @@ export default function PeriodSelector({ selectedDate, onDateChange, selectedYea
     onYearChange(year)
     setDropdownOpen(false)
   }
-  
+
   const handleMonthSelect = (date) => {
     onYearlyToggle(false)
     onDateChange(date)
     setDropdownOpen(false)
   }
-  
+
   const handleYearInputChange = (e) => {
     const value = e.target.value
     if (/^\d{0,4}$/.test(value)) {
-      setCustomYear(value)
+      setYearDraft(value)
       if (value.length === 4) {
         onYearChange(parseInt(value))
       }
     }
   }
-  
+
+  const now = new Date()
+  const atLatest = isYearly
+    ? selectedYear >= now.getFullYear()
+    : selectedDate.getFullYear() > now.getFullYear() ||
+      (selectedDate.getFullYear() === now.getFullYear() && selectedDate.getMonth() >= now.getMonth())
+
+  const step = (direction) => {
+    if (isYearly) {
+      onYearChange(selectedYear + direction)
+    } else {
+      onDateChange(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + direction, 1))
+    }
+  }
+
   const displayText = isYearly ? `Year ${selectedYear}` : getMonthYear(selectedDate)
-  
+
   return (
-    <div style={{ position: 'relative' }}>
+    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flexShrink: 0, marginRight: -10 }}>
+      <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label={isYearly ? 'Previous year' : 'Previous month'} style={{ width: 36 }}>
+        <LuChevronLeft size={20} aria-hidden="true" />
+      </button>
+
       <button
+        type="button"
         onClick={() => setDropdownOpen(!dropdownOpen)}
+        aria-haspopup="listbox"
+        aria-expanded={dropdownOpen}
         style={{
-          padding: `${theme.spacing.sm} ${theme.spacing.lg}`,
-          background: theme.colors.bgCard,
-          border: `1px solid ${theme.colors.borderSubtle}`,
-          borderRadius: '20px',
+          minHeight: 44,
+          padding: `0 ${theme.spacing.xs}`,
+          background: 'transparent',
+          border: 'none',
           cursor: 'pointer',
-          fontSize: theme.typography.body,
           display: 'flex',
           alignItems: 'center',
-          WebkitTapHighlightColor: 'transparent',
-          gap: theme.spacing.sm,
-          color: theme.colors.textPrimary,
-          fontWeight: theme.typography.medium,
-          outline: 'none'
+          gap: theme.spacing.xs,
+          color: 'var(--ink)',
+          fontFamily: 'var(--font-display)',
+          fontSize: theme.typography.h6,
+          fontWeight: 600,
+          whiteSpace: 'nowrap'
         }}
       >
         {displayText}
-        <span style={{ fontSize: theme.typography.caption }}>▼</span>
+        <LuChevronDown size={16} aria-hidden="true" style={{ color: 'var(--muted)' }} />
       </button>
-      
+
+      <button type="button" className="icon-btn" onClick={() => step(1)} disabled={atLatest} aria-label={isYearly ? 'Next year' : 'Next month'} style={{ width: 36, opacity: atLatest ? 0.35 : 1 }}>
+        <LuChevronRight size={20} aria-hidden="true" />
+      </button>
+
       {dropdownOpen && (
         <>
+          <div onClick={() => setDropdownOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 10 }} />
           <div
-            onClick={() => setDropdownOpen(false)}
+            role="listbox"
             style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 10
+              position: 'absolute',
+              top: '100%',
+              right: 0,
+              marginTop: theme.spacing.xs,
+              background: 'var(--surface)',
+              border: '1px solid var(--rule)',
+              borderRadius: theme.borderRadius.lg,
+              boxShadow: 'var(--shadow-2)',
+              zIndex: 11,
+              minWidth: 200,
+              maxHeight: 320,
+              overflowY: 'auto'
             }}
-          />
-          <div style={{
-            position: 'absolute',
-            top: '100%',
-            right: 0,
-            marginTop: '4px',
-            background: theme.colors.bgModal,
-            backdropFilter: theme.backdropFilter,
-            WebkitBackdropFilter: theme.backdropFilter,
-            border: `1px solid ${theme.colors.borderSubtle}`,
-            borderRadius: theme.borderRadius.sm,
-            boxShadow: theme.shadows.card,
-            zIndex: 11,
-            minWidth: '180px',
-            maxHeight: '300px',
-            overflowY: 'auto'
-          }}>
-            {/* Yearly Option */}
-            <div style={{
-              padding: `${theme.spacing.md} ${theme.spacing.lg}`,
-              borderBottom: `1px solid ${theme.colors.borderSubtle}`,
-              background: isYearly ? theme.colors.bgCardHover : 'transparent'
-            }}>
-              <button
-                onClick={handleYearlyClick}
-                style={{
-                  width: '100%',
-                  padding: 0,
-                  background: 'transparent',
-                  border: 'none',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  fontSize: theme.typography.body,
-                  color: theme.colors.textPrimary,
-                  outline: 'none',
-                  marginBottom: isYearly ? theme.spacing.sm : 0
-                }}
-              >
+          >
+            <div style={{ background: isYearly ? 'var(--accent-soft)' : 'transparent', borderBottom: '1px solid var(--rule)' }}>
+              <button type="button" onClick={handleYearlyClick} style={{ ...optionStyle(isYearly), borderBottom: 'none' }}>
                 Yearly
+                {isYearly ? <LuCheck size={16} aria-hidden="true" /> : null}
               </button>
-              
               {isYearly && (
-                <input
-                  type="text"
-                  value={customYear}
-                  onChange={handleYearInputChange}
-                  onClick={(e) => e.stopPropagation()}
-                  placeholder="YYYY"
-                  maxLength={4}
-                  style={{
-                    width: '100%',
-                    padding: theme.spacing.sm,
-                    background: theme.colors.bgCardDark,
-                    border: `1px solid ${theme.colors.borderSubtle}`,
-                    borderRadius: theme.borderRadius.sm,
-                    color: theme.colors.textPrimary,
-                    fontSize: theme.typography.body,
-                    outline: 'none',
-                    marginTop: theme.spacing.sm
-                  }}
-                />
+                <div style={{ padding: `0 ${theme.spacing.lg} ${theme.spacing.md}` }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={customYear}
+                    onChange={handleYearInputChange}
+                    onClick={(e) => e.stopPropagation()}
+                    placeholder="YYYY"
+                    maxLength={4}
+                    aria-label="Year"
+                    className="money"
+                    style={{ width: '100%', boxSizing: 'border-box', minHeight: 40, padding: `0 ${theme.spacing.md}`, fontSize: theme.typography.body }}
+                  />
+                </div>
               )}
             </div>
-            
-            {/* Monthly Options */}
-            {last12Months.map(month => (
-              <button
-                key={month.getTime()}
-                onClick={() => handleMonthSelect(month)}
-                style={{
-                  width: '100%',
-                  padding: `${theme.spacing.md} ${theme.spacing.lg}`,
-                  background: !isYearly && selectedDate.getMonth() === month.getMonth() && 
-                             selectedDate.getFullYear() === month.getFullYear() 
-                             ? theme.colors.bgCardHover : 'transparent',
-                  border: 'none',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  fontSize: theme.typography.body,
-                  color: theme.colors.textPrimary,
-                  borderBottom: `1px solid ${theme.colors.borderSubtle}`,
-                  outline: 'none'
-                }}
-              >
-                {getMonthYear(month)}
-              </button>
-            ))}
+
+            {last12Months.map((month) => {
+              const selected = !isYearly && selectedDate.getMonth() === month.getMonth() && selectedDate.getFullYear() === month.getFullYear()
+              return (
+                <button type="button" key={month.getTime()} onClick={() => handleMonthSelect(month)} style={optionStyle(selected)}>
+                  {getMonthYear(month)}
+                  {selected ? <LuCheck size={16} aria-hidden="true" /> : null}
+                </button>
+              )
+            })}
           </div>
         </>
       )}

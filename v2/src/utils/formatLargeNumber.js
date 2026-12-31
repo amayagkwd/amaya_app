@@ -1,8 +1,6 @@
-// Format large numbers in Indian numbering system
-// 1,00,000 -> 1L
-// 1,23,400 -> 1.23L
-// 1,00,00,000 -> 1Cr
-// 1,23,45,678 -> 1.23Cr
+// Formats money in full up to a crore, so every screen shows the same figure the same way
+// 3,79,370 -> ₹3,79,370
+// 1,23,45,678 -> ₹1.23Cr
 
 export function formatLargeNumber(amount, country) {
   const absAmount = Math.abs(amount)
@@ -25,15 +23,9 @@ export function formatLargeNumber(amount, country) {
   const symbol = getCurrencySymbol()
   const sign = isNegative ? '-' : ''
 
-  // If amount is less than 1 lakh, return normal format
-  if (absAmount < 100000) {
-    return `${sign}${symbol}${absAmount.toLocaleString('en-IN')}`
-  }
-  
-  // If amount is in lakhs (less than 1 crore)
+  // Full figures up to a crore, so every screen shows money the same way
   if (absAmount < 10000000) {
-    const lakhs = absAmount / 100000
-    return `${sign}${symbol}${lakhs.toFixed(2)}L`
+    return `${sign}${symbol}${absAmount.toLocaleString('en-IN')}`
   }
   
   // If amount is in crores
